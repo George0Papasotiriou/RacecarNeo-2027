@@ -31,9 +31,15 @@ Click on the screen to move the orange cone around the screen.
 # Imports
 ########################################################################################
 
+import os
+import sys
+
 import cv2 as cv
 import numpy as np
 
+# Built from this file's location, so it works from any folder: in a folder nested inside
+# labs/ the relative path is [1, ../../library]; directly in labs/ it is [0, ../library].
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'library'))
 import racecar_core
 
 ########################################################################################

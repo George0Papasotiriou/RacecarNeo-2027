@@ -27,9 +27,15 @@ the triggers are not used, and RacecarSim v2.9.1+ ignores the controller in auto
 # Imports
 ########################################################################################
 
+import os
+import sys
+
 import cv2 as cv
 import numpy as np
 
+# Built from this file's location, so it works from any folder: in a folder nested inside
+# labs/ the relative path is [1, ../../library]; directly in labs/ it is [0, ../library].
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'library'))
 import racecar_core
 import racecar_utils as rc_utils
 
