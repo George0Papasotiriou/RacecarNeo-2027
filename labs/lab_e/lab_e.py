@@ -45,6 +45,7 @@ import cv2 as cv
 import numpy as np
 
 import racecar_core
+import racecar_utils as rc_utils
 
 ########################################################################################
 # Global variables
@@ -66,6 +67,8 @@ YELLOW = _____ # The HSV range for the color yellow
 PURPLE = _____ # The HSV range for the color purple
 
 # >> Variables
+speed = 0.0  # The current speed of the car
+angle = 0.0  # The current angle of the car's wheels
 contour_center = None  # The (pixel row, pixel column) of contour
 contour_area = 0  # The area of contour
 
@@ -88,7 +91,7 @@ def update_contour():
         contour_center = None
         contour_area = 0
     else:
-        # TODO Part 2: Search for line colors, and update the global variables
+        # TODO Part 2: Search for the stoplight colors, and update the global variables
         # contour_center and contour_area with the largest contour found
 
         # TODO Part 3: Repeat the search for all potential traffic light colors,
@@ -108,7 +111,7 @@ def start():
 
     # Print start message (You may edit this to be more informative!)
     print(
-        ">> Lab 3 - Stoplight Challenge\n"
+        ">> Lab E - Stoplight Challenge\n"
         "\n"
         "Controls:\n"
         "   A button = print current speed and angle\n"
@@ -120,10 +123,17 @@ def start():
 # is pressed  
 def update():
     global queue
+    global speed
+    global angle
+
+    # The RACECAR stays still unless an instruction from the queue is running: your Part 5
+    # code sets speed and angle while the queue is not empty. Do not remove these two lines.
+    speed = 0
+    angle = 0
 
     update_contour()
 
-    # TODO Part 2: Complete the conditional tree with the given constraints.
+    # TODO Part 4: Complete the conditional tree with the given constraints.
     if stoplight_color == "_____":
         # Call the correct function to append the instructions to the list
     elif stoplight_color == "_____":
@@ -131,8 +141,8 @@ def update():
     
     # ... You may need more elif/else statements
 
-    # TODO Part 3: Implement a way to execute instructions from the queue once they have been placed
-    # by the traffic light detector logic (Hint: Lab 2)
+    # TODO Part 5: Implement a way to execute instructions from the queue once they have been placed
+    # by the traffic light detector logic (Hint: Lab D)
 
     # Send speed and angle commands to the RACECAR
     rc.drive.set_speed_angle(speed, angle)
@@ -152,24 +162,31 @@ def update():
 def turnRight():
     global queue
 
-    # TODO Part 4: Complete the rest of this function with the instructions to make a right turn
+    # TODO Part 6: Complete the rest of this function with the instructions to make a right turn
 
 # [FUNCTION] Appends the correct instructions to make a 90 degree left turn to the queue
 def turnLeft():
     global queue
 
-    # TODO Part 5: Complete the rest of this function with the instructions to make a left turn
+    # TODO Part 7: Complete the rest of this function with the instructions to make a left turn
 
-# [FUNCTION] Appends the correct instructions to go straight through the intersectionto the queue
+# [FUNCTION] Appends the correct instructions to go straight through the intersection to the queue
 def goStraight():
     global queue
 
-    # TODO Part 6: Complete the rest of this function with the instructions to make a left turn
+    # TODO Part 8: Complete the rest of this function with the instructions to go straight
 
 # [FUNCTION] Clears the queue to stop all actions
 def stopNow():
     global queue
     queue.clear()
+
+# [FUNCTION] update_slow() is similar to update() but is called once per second by
+# default (every 0.5 seconds here, see start()). It is especially useful for printing
+# debug messages, since printing a message every frame in update is computationally
+# expensive and creates clutter
+def update_slow():
+    pass # Remove 'pass' and write your source code for the update_slow() function here
 
 ########################################################################################
 # DO NOT MODIFY: Register start and update and begin execution
