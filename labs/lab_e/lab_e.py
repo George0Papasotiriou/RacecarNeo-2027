@@ -41,13 +41,13 @@ select and then right clicking on the light to scroll through available colors.
 # Imports
 ########################################################################################
 
+import os
 import sys
 import cv2 as cv
 import numpy as np
-
-# If this file is nested inside a folder in the labs folder, the relative path should
-# be [1, ../../library] instead.
-sys.path.insert(1, "../../library")
+# Built from this file's location, so it works from any folder: in a folder nested inside
+# labs/ the relative path is [1, ../../library]; directly in labs/ it is [0, ../library].
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'library'))
 import racecar_core
 import racecar_utils as rc_utils
 

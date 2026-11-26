@@ -14,9 +14,9 @@ Purpose: A simple program which can be used to manually test racecar_core functi
 # Imports
 ########################################################################################
 
+import os
 import sys
-
-sys.path.insert(1, "../library")
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'library'))
 import racecar_core
 import racecar_utils as rc_utils
 
