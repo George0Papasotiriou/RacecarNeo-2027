@@ -38,6 +38,7 @@ running through the race in "race mode" to do the full course. Lowest time wins!
 ########################################################################################
 
 import racecar_core
+import racecar_utils as rc_utils
 
 ########################################################################################
 # Global variables
