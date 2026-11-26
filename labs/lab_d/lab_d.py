@@ -93,6 +93,12 @@ def update():
     # Fill in the blanks with the missing variable assignments and indicies according to the
     # behavior described by the comment below.
 
+    # The RACECAR stays still unless an instruction is running: while the queue is empty
+    # (before any button is pressed, or after the last instruction finishes), speed and
+    # angle keep these values. Do not remove these two lines.
+    speed = 0
+    angle = 0
+
     # If the queue is not empty, follow the current drive instruction
     if len(queue) > 0:
         speed = _____
