@@ -19,12 +19,12 @@ Expected Outcome: When the user runs the script, they are able to control the RA
 using the following keys:
 - When the right trigger is pressed, the RACECAR drives forward
 - When the left trigger is pressed, the RACECAR drives backward
-- When the left joystick's x-axis has a value of greater than 0, the RACECAR's wheels turns to the right
-- When the left joystick's x-axis has a value of less than 0, the RACECAR's wheels turns to the left
-- When the "A" button is pressed, increase the speed and print the current speed to the terminal window
-- When the "B" button is pressed, reduce the speed and print the current speed to the terminal window
-- When the "X" button is pressed, increase the turning angle and print the current turning angle to the terminal window
-- When the "Y" button is pressed, reduce the turning angle and print the current turning angle to the terminal window
+- When the left joystick's x-axis has a value of greater than 0.5, the RACECAR's wheels turns to the right
+- When the left joystick's x-axis has a value of less than -0.5, the RACECAR's wheels turns to the left
+- When the "A" button is pressed, increase the speed (speed_offset) and print the current speed to the terminal window
+- When the "B" button is pressed, reduce the speed (speed_offset) and print the current speed to the terminal window
+- When the "X" button is pressed, increase the turning angle (angle_offset) and print the current turning angle to the terminal window
+- When the "Y" button is pressed, reduce the turning angle (angle_offset) and print the current turning angle to the terminal window
 """
 
 ########################################################################################
@@ -61,10 +61,10 @@ def start():
     global speed_offset
     global angle_offset
 
-    speed = 0.0 # The initial speed is at 1.0
+    speed = 0.0 # The initial speed is at 0.0
     angle = 0.0 # The initial turning angle away from the center is at 0.0
-    speed_offset = 0.5 # The initial speed offset is 0.5
-    angle_offset = 1.0 # The inital angle offset is 1.0
+    speed_offset = 0.5 # The initial speed offset is 0.5 (can go up to 1.0)
+    angle_offset = 0.5 # The initial angle offset is 0.5 (can go up to 1.0)
 
     # This tells the car to begin at a standstill
     rc.drive.stop()
@@ -79,7 +79,7 @@ def update():
     global angle_offset
     
     # TODO Part 1: Modify the following conditional statement such that when the
-    # right trigger is pressed, the RACECAR moves forward at the designated speed.
+    # right trigger is pressed, the RACECAR moves forward at the designated speed (speed_offset).
     # when the left trigger is pressed, the RACECAR moves backward at the designated speed.
     if rc.controller.get_trigger(rc.controller.Trigger._____) > _____:
         speed = _____
@@ -88,9 +88,9 @@ def update():
     else:
         speed = 0
       
-    # TODO Part 2: Modify the following conditional statement such that when the
-    # value of the left joystick's x-axis is greater than 0, the RACECAR's wheels turn right.
-    # When the value of the left joystick's x-axis is less than 0, the RACECAR's wheels turn left.
+    # TODO Part 2: Modify the following conditional statement such that when the value of the
+    # left joystick's x-axis is greater than 0.5, the RACECAR's wheels turn right (by angle_offset).
+    # When the value of the left joystick's x-axis is less than -0.5, the RACECAR's wheels turn left.
     (x, y) = rc.controller.get_joystick(rc.controller.Joystick._____)
     if x > 0.5:
         angle = _____
@@ -99,18 +99,20 @@ def update():
     else:
         angle = 0
 
-    # TODO Part 3: Write a conditional statement such that when the
-    # "A" button is pressed, increase the speed of the RACECAR. When the "B" button is pressed,
-    # decrease the speed of the RACECAR. Print the current speed of the RACECAR to the
+    # TODO Part 3: Write a conditional statement such that when the "A" button is pressed,
+    # increase the speed of the RACECAR (speed_offset). When the "B" button is pressed, decrease
+    # it. Keep speed_offset between 0.0 and 1.0. Print the current speed of the RACECAR to the
     # terminal window.
 
-    # TODO Part 4: Write a conditional statement such that when the
-    # "X" button is pressed, increase the turning angle of the RACECAR. When the "Y" button 
-    # is pressed, decrease the turning angle of the RACECAR. Print the current turning angle 
+    # TODO Part 4: Write a conditional statement such that when the "X" button is pressed,
+    # increase the turning angle of the RACECAR (angle_offset). When the "Y" button is pressed,
+    # decrease it. Keep angle_offset between 0.0 and 1.0. Print the current turning angle
     # of the RACECAR to the terminal window.
 
-    # Send the speed and angle values to the RACECAR
-    rc.drive.set_speed_angle(speed, angle)
+    # Send the speed and angle values to the RACECAR. The library stops the program with an
+    # AssertionError if a value is outside [-1.0, 1.0], so they are clamped here as a safety
+    # net (keep this line as it is; Parts 3 and 4 should still keep the offsets in range).
+    rc.drive.set_speed_angle(max(-1.0, min(1.0, speed)), max(-1.0, min(1.0, angle)))
 
 ########################################################################################
 # DO NOT MODIFY: Register start and update and begin execution
