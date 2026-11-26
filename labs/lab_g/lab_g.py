@@ -55,6 +55,10 @@ MIN_CONTOUR_AREA = 30
 # TODO Part 1: Determine the HSV color threshold pairs for ORANGE
 ORANGE = _____  # The HSV range for the color ORANGE
 
+# LIDAR note: scan = rc.lidar.get_samples() has len(scan) samples spread evenly over 360 degrees
+# (1080 samples, 1/3 degree apart, on the current RacecarSim and library). Compute sample indices
+# from len(scan), or use the rc_utils.get_lidar_* helpers, which take angles; never hard-code 720.
+
 # >> Variables
 speed = 0.0  # The current speed of the car
 angle = 0.0  # The current angle of the car's wheels

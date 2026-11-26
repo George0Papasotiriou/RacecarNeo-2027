@@ -41,6 +41,9 @@ rc = racecar_core.create_racecar()
 
 # A queue of driving steps to execute
 # Each entry is a list containing (time remaining, speed, angle)
+# Note: these are open-loop, time-based instructions. RacecarSim v2.9.2+ controls the speed in a
+# closed loop (full speed is 4.0 m/s times max_speed) and brakes to a stop at speed 0, so times
+# tuned on an older simulator must be re-tuned on v2.9.2+ (tune on the version you are graded on).
 queue = []
 
 
