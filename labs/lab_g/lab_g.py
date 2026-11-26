@@ -18,6 +18,8 @@ and drive without the assistance of the user. The RACECAR drives according to th
 rules:
 - The RACECAR detects the orange cone using its color camera, and can navigate to the cone
 and park using its color camera and LIDAR sensors.
+- Supported sensors for this lab: the color camera and the LIDAR (see TODO Part 3 for why
+the depth camera is not used).
 - The RACECAR should operate on a state machine with multiple states. There should not be
 a terminal state. If there is no cone in the environment, the program should not crash.
 
@@ -112,9 +114,13 @@ def update():
     update_contour()
 
     # TODO Part 3: Park the car 30cm away from the closest orange cone.
-    # You may use a state machine and a combination of sensors (color camera,
-    # or LIDAR to do so). Depth camera is not allowed at this time to match the
-    # physical RACECAR Neo.
+    # You may use a state machine and a combination of sensors to do so.
+    # Supported sensors: the color camera (find the cone and its position on the screen)
+    # and the LIDAR (measure the distance to the cone). The depth camera is not used in
+    # this template: it is only taught in Chapter 8, after this lab, and the lab was
+    # written to match the sensors used on the physical RACECAR Neo. The Lab G guidelines
+    # page also lists the depth image; course staff are confirming that rule, so ask them
+    # before relying on the depth camera.
 
     # Set the speed and angle of the RACECAR after calculations have been complete
     rc.drive.set_speed_angle(speed, angle)
