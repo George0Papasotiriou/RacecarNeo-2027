@@ -76,6 +76,10 @@ angle = 0.0  # The current angle of the car's wheels
 contour_center = None  # The (pixel row, pixel column) of contour
 contour_area = 0  # The area of contour
 
+# The queue of instructions; each entry is a list containing (time remaining, speed, angle)
+# Note: these are open-loop, time-based instructions. RacecarSim v2.9.2+ controls the speed in a
+# closed loop (full speed is 4.0 m/s times max_speed) and brakes to a stop at speed 0, so times
+# tuned on an older simulator must be re-tuned on v2.9.2+ (tune on the version you are graded on).
 queue = [] # The queue of instructions
 stoplight_color = "" # The current color of the stoplight
 
