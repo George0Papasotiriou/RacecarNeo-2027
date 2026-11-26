@@ -15,10 +15,10 @@ center of the line throughout the obstacle course. The RACECAR should also ident
 color changes, following colors with higher priority than others. Complete the lines 
 of code under the #TODO indicators to complete the lab.
 
-Expected Outcome: When the user runs the script, they are able to control the RACECAR
-using the following keys:
-- When the right trigger is pressed, the RACECAR moves forward at full speed
-- When the left trigger is pressed, the RACECAR, moves backwards at full speed
+Expected Outcome: When the user runs the script, the RACECAR drives itself, without the
+user controlling it:
+- The RACECAR moves forward at a constant speed chosen in the code (no manual speed control:
+the triggers are not used, and RacecarSim v2.9.1+ ignores the controller in autograder runs)
 - The angle of the RACECAR should only be controlled by the center of the line contour
 - The RACECAR sees the color RED as the highest priority, then GREEN, then BLUE
 """
@@ -108,11 +108,11 @@ def start():
 
     # Print start message
     print(
-        ">> Lab 2A - Color Image Line Following\n"
+        ">> Lab F - Line Follower\n"
+        "\n"
+        "The RACECAR drives at a constant speed and steers to follow the line.\n"
         "\n"
         "Controls:\n"
-        "   Right trigger = accelerate forward\n"
-        "   Left trigger = accelerate backward\n"
         "   A button = print current speed and angle\n"
         "   B button = print contour center and area"
     )
@@ -140,10 +140,12 @@ def update():
     if contour_center is not None:
         angle = _____
 
-    # Use the triggers to control the car's speed
-    rt = rc.controller.get_trigger(rc.controller.Trigger.RIGHT)
-    lt = rc.controller.get_trigger(rc.controller.Trigger.LEFT)
-    speed = rt - lt
+    # TODO Part 4: Choose a constant forward speed for the RACECAR (between 0.0 and 1.0) and
+    # tune it so the car stays on the line. Do not read the triggers (or any other controller
+    # input) for the speed: the Lab F guidelines forbid manual speed control, and RacecarSim
+    # v2.9.1+ ignores controller input during autograder runs, so a trigger-driven car would
+    # never move while it is being graded.
+    speed = 0.5
 
     rc.drive.set_speed_angle(speed, angle)
 
