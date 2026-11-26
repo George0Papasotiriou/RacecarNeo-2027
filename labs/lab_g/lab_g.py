@@ -41,6 +41,7 @@ import numpy as np
 # labs/ the relative path is [1, ../../library]; directly in labs/ it is [0, ../library].
 sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'library'))
 import racecar_core
+import racecar_utils as rc_utils
 
 ########################################################################################
 # Global variables
