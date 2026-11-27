@@ -56,5 +56,13 @@ def test_every_third_party_import_is_a_dependency():
     assert not missing, f"imported but not declared in pyproject.toml: {sorted(missing)}"
 
 
+def test_requirements_txt_matches_pyproject():
+    """requirements.txt (used by the docs build and by `pip install -r`) lists the same runtime ranges."""
+    lines = (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    runtime = {line.replace(" ", "") for line in lines
+               if re.split(r"[ <>=!~;\[]", line.strip(), maxsplit=1)[0] in DISTRIBUTION.values()}
+    assert runtime == {d.replace(" ", "") for d in load_pyproject()["project"]["dependencies"]}
+
+
 def test_supports_python_3_9():
     assert load_pyproject()["project"]["requires-python"] == ">=3.9"
