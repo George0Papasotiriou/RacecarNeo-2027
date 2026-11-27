@@ -37,3 +37,12 @@ py-modules = [
     "telemetry",
     "vision",
 ]
+
+# A deprecation raised from the library's own modules fails the tests, so a removal in a new
+# numpy, OpenCV or Python release shows up in CI before students hit it.
+[tool.pytest.ini_options]
+filterwarnings = [
+    "error::DeprecationWarning:(racecar_core|racecar_utils|camera|controller|display|drive|led|lidar|physics|slam|telemetry|vision)(_sim|_real)?$",
+    "error::PendingDeprecationWarning:(racecar_core|racecar_utils|camera|controller|display|drive|led|lidar|physics|slam|telemetry|vision)(_sim|_real)?$",
+    "error::FutureWarning:(racecar_core|racecar_utils|camera|controller|display|drive|led|lidar|physics|slam|telemetry|vision)(_sim|_real)?$",
+]
