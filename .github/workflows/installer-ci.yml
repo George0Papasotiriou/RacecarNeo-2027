@@ -1,8 +1,9 @@
 name: installer-ci
 
-# ShellCheck, the hermetic installer tests, a real non-interactive Linux setup + upgrade on
-# Ubuntu 22.04 and 24.04, and the macOS Python 3.9 provisioning + setup path on macos-14
-# (Homebrew's python@3.9 is disabled since 2026-10-15). Nothing here pushes or publishes.
+# ShellCheck, the hermetic installer tests, the dependency lock files, the PowerShell bootstrap,
+# and a real non-interactive setup on Ubuntu 22.04, Ubuntu 24.04 and macOS 14 with the default
+# (newest tested) Python, run twice to prove the second run changes nothing. Nothing here pushes
+# or publishes.
 
 on:
   push:
@@ -21,7 +22,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
           shellcheck --version
-          shellcheck -S warning racecar-student/scripts/*.sh tests/*.sh
+          shellcheck -S warning racecar-student/scripts/*.sh tests/*.sh tools/*.sh
 
   unit-tests:
     runs-on: ubuntu-22.04
@@ -29,31 +30,82 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.9"
-      - name: Hermetic installer tests (fake GitHub remotes, stub commands)
+          # The sandbox's tested Pythons (tests/helpers.sh): 3.9 (legacy) and 3.10 (default).
+          python-version: |
+            3.9
+            3.10
+      - name: Hermetic installer tests (fake GitHub remotes, stub uv/sudo/curl, nothing downloaded)
         run: bash tests/run.sh
 
-  linux-setup:
+  constraints:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv (the version setup.sh pins)
+        run: |
+          v=$(sed -n 's/^RC_UV_VERSION="\([^"]*\)".*/\1/p' racecar-student/scripts/installer_common.sh)
+          curl -LsSf "https://astral.sh/uv/$v/install.sh" | env UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: constraints/ is reproducible from requirements.txt
+        run: bash tools/compile_constraints.sh --check
+
+  install-ps1:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install.ps1 parses (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $errors = $null; $tokens = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\install.ps1", [ref]$tokens, [ref]$errors)
+          if ($errors) { $errors | ForEach-Object { $_.ToString() }; exit 1 }
+      - name: install.ps1 -WhatIf changes nothing and exits 0
+        shell: powershell
+        run: |
+          .\install.ps1 -Curriculum prereq -WhatIf
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+  setup:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-24.04]
+        os: [ubuntu-22.04, ubuntu-24.04, macos-14]
     runs-on: ${{ matrix.os }}
+    env:
+      # macOS: skip the ~300 MB simulator download (the Linux jobs download theirs).
+      RACECAR_SKIP_SIM: ${{ startsWith(matrix.os, 'macos') && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
       - name: Place the installer where students clone it
         run: cp -r "$GITHUB_WORKSPACE" "$HOME/racecar-neo-installer"
       - name: setup.sh --check
         run: bash "$HOME/racecar-neo-installer/racecar-student/scripts/setup.sh" --check
-      - name: setup.sh (3 = linux, 3 = prereq), simulator included
+      - name: setup.sh --yes (default Python, no prompts)
         run: |
-          printf '3\n3\n' | bash "$HOME/racecar-neo-installer/racecar-student/scripts/setup.sh" | tee setup.out
-          grep -E "All [0-9]+ checks passed" setup.out
-      - name: New shell has the racecar tool and the library
+          bash "$HOME/racecar-neo-installer/racecar-student/scripts/setup.sh" --yes --curriculum prereq </dev/null | tee setup1.out
+          grep -E "All [0-9]+ checks passed" setup1.out
+      - name: Second run changes nothing
         run: |
-          bash -ic 'racecar test && cd / && python3 -c "import sys, racecar_core, racecar_utils; print(sys.version); assert sys.version_info[:2] == (3, 9)"'
-          ls "$HOME/racecar-neo-installer/RacecarNeo-Simulator"
+          touch marker; sleep 2
+          bash "$HOME/racecar-neo-installer/racecar-student/scripts/setup.sh" --yes --curriculum prereq </dev/null | tee setup2.out
+          grep -E "All [0-9]+ checks passed" setup2.out
+          changed=$(find "$HOME/racecar-neo-installer" "$HOME/.bashrc" "$HOME/.zshrc" \
+            -path "*/racecar-student/scripts/.logs" -prune -o ! -type d -newer marker -print 2>/dev/null || true)
+          if [ -n "$changed" ]; then echo "Changed by the second run:"; echo "$changed"; exit 1; fi
+      - name: racecar-venv has the default Python and the course packages
+        run: |
+          want=$(ls "$HOME/racecar-neo-installer/racecar-student/scripts/constraints" | sed 's/^py//; s/\.txt$//' | sort -t. -k2,2n | tail -n1)
+          "$HOME/racecar-neo-installer/racecar-venv/bin/python3" -c "import sys, numpy, cv2, pandas, matplotlib, racecar_core, racecar_utils; v='%d.%d' % sys.version_info[:2]; print(sys.version, numpy.__version__, cv2.__version__); assert v == '$want', v"
+      - name: racecar test (and racecar doctor) in a new shell
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            zsh -ic 'racecar test'
+            zsh -ic 'racecar doctor' || true   # no simulator downloaded: the version check reports it
+          else
+            bash -ic 'racecar test && racecar doctor'
+          fi
       - name: update.sh all (upgrade path; scripts from this commit, not upstream main)
+        if: runner.os == 'Linux'
         run: |
           bash "$HOME/racecar-neo-installer/racecar-student/scripts/update.sh" all --os linux --no-self-update | tee update.out
           grep -E "All [0-9]+ checks passed" update.out
@@ -61,36 +113,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: linux-setup-logs-${{ matrix.os }}
-          path: ~/racecar-neo-installer/racecar-student/scripts/.logs/
-
-  macos-setup:
-    strategy:
-      fail-fast: false
-      matrix:
-        provider: [uv, pkg]   # RACECAR_PYTHON_PROVIDER: uv installer, or python.org universal2 pkg
-    runs-on: macos-14
-    env:
-      RACECAR_SKIP_SIM: "1"   # skip the ~300 MB simulator download
-      RACECAR_PYTHON_PROVIDER: ${{ matrix.provider }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Place the installer where students clone it
-        run: cp -r "$GITHUB_WORKSPACE" "$HOME/racecar-neo-installer"
-      - name: Homebrew refuses python@3.9 (the reason for RC27-02)
-        run: brew info --json=v2 python@3.9 | python3 -c 'import json,sys; f=json.load(sys.stdin)["formulae"][0]; print("disabled:", f["disabled"], f.get("disable_date"))'
-      - name: setup.sh --check
-        run: bash "$HOME/racecar-neo-installer/racecar-student/scripts/setup.sh" --check
-      - name: setup.sh (2 = mac, 3 = prereq)
-        run: |
-          printf '2\n3\n' | bash "$HOME/racecar-neo-installer/racecar-student/scripts/setup.sh" | tee setup.out
-          grep -E "All [0-9]+ checks passed" setup.out
-      - name: racecar-venv is Python 3.9 with the course packages
-        run: |
-          "$HOME/racecar-neo-installer/racecar-venv/bin/python3" -c "import sys, numpy, cv2, racecar_core, racecar_utils; print(sys.version); assert sys.version_info[:2] == (3, 9)"
-          zsh -ic 'racecar test'
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: macos-setup-logs-${{ matrix.provider }}
+          name: setup-logs-${{ matrix.os }}
           path: ~/racecar-neo-installer/racecar-student/scripts/.logs/
