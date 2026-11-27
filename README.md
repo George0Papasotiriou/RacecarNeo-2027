@@ -45,6 +45,38 @@ Every library version works with the fixed simulator, and the fixed library work
 
 macOS has a CI workflow (`installer` branch, `.github/workflows/installer-ci.yml`) that has not been run yet.
 
+## Proposal 2 (optional): current Python and one-command setup
+
+Two further branches build on top of `library` and `installer`. They are a separate proposal: the fixes above stand on their own, and these can be adopted with them or later.
+
+| Branch | Builds on | Commits | What it adds |
+| --- | --- | --- | --- |
+| `modern-python/library` | `library` | 4 | Runs on CPython 3.9–3.15 with numpy 2 and OpenCV 5 (marker detection fixed for OpenCV 5); installable with `pip install -e`; CI on Linux and macOS |
+| `modern-python/installer` | `installer` | 10 | Python provided by `uv` on every platform (no sudo, Homebrew or deadsnakes); dependencies locked per Python, newest by default (3.15); non-interactive and repeatable `setup.sh --yes`; `install.ps1` for Windows; `racecar doctor --fix`; explicit move of existing 3.9 installs to the new Python |
+
+Students on Python 3.9 keep today's package versions; nothing moves without `update.sh python`. The lab templates need no changes.
+
+| Check | Result |
+| --- | --- |
+| Library tests, Python 3.9 to 3.15 with the newest packages | 40 passed on every version (5 failed on 3.10–3.15 before) |
+| Lab templates on Python 3.15 | 82/84, the same as on 3.9 (the 2 are the unfilled Lab B template) |
+| Installer tests; ShellCheck | 93/93; no warnings |
+| Fresh Ubuntu 22.04 and 24.04, `setup.sh --yes` | Python 3.15.2, numpy 2.5, OpenCV 5.1, pandas 3.1; all checks pass; a second run changes nothing |
+| Existing 3.9 install moved with `update.sh python` | all checks pass; lab files byte-identical |
+| Real RacecarSim, Python 3.15 | LIDAR correct (270° = 65 cm); 600/600 camera frames |
+
+New installs with this proposal:
+
+```bash
+# Windows (PowerShell)
+powershell -ExecutionPolicy Bypass -File install.ps1 -Curriculum prereq
+# macOS / Linux
+git clone https://github.com/MITRacecarNeo/racecar-neo-installer.git
+bash racecar-neo-installer/racecar-student/scripts/setup.sh --yes --curriculum prereq
+```
+
+Not yet run: macOS hardware, `install.ps1` on a clean Windows PC, and the new CI workflows.
+
 ## Upgrading a student install (after the fixes are merged upstream)
 
 With RacecarSim closed, in the Ubuntu (WSL) or Terminal window:
