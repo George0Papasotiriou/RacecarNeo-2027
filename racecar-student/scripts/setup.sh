@@ -2,9 +2,14 @@
 
 # setup.sh: installs RACECAR Neo (simulator, library, labs, racecar-venv and the racecar tool).
 #
-# Interactive:  bash setup.sh
-# Options:      --python X.Y   Python version for racecar-venv (default 3.9; same as RACECAR_PYTHON=X.Y)
-#               --check        only check this computer (OS version, WSL, free disk space)
+# Interactive:      bash setup.sh
+# Non-interactive:  bash setup.sh --yes --curriculum prereq [--os auto] [--python X.Y]
+# Options:  --yes, -y          never ask: --os defaults to auto, --curriculum is required
+#           --os <auto|windows|mac|linux>   simulator platform; auto = this computer (WSL: windows)
+#           --curriculum <oneshot|outreach|prereq|mites>   which labs to install
+#           --python X.Y       Python version for racecar-venv (default 3.9; same as RACECAR_PYTHON)
+#           --check            only check this computer (OS version, WSL, free disk space)
+#           --system-deps      only install the Ubuntu packages (as root, or with sudo), then stop
 
 # static variables
 SIM_URL="https://github.com/MITRacecarNeo/RacecarNeo-Simulator.git"
@@ -31,17 +36,48 @@ usage() {
 # Arguments
 # ============================================================================
 CHECK_ONLY=false
+SYSTEM_DEPS_ONLY=false
+ASSUME_YES=false
 PYTHON_ARG=""
+PLATFORM_ARG=""
+CURRICULUM=""
 while [ $# -gt 0 ]; do
     case "$1" in
-        --check)     CHECK_ONLY=true ;;
-        --python)    PYTHON_ARG="${2:-}"; shift ;;
-        --python=*)  PYTHON_ARG="${1#*=}" ;;
-        -h|--help)   usage; exit 0 ;;
+        --check)         CHECK_ONLY=true ;;
+        --system-deps)   SYSTEM_DEPS_ONLY=true ;;
+        -y|--yes)        ASSUME_YES=true ;;
+        --os|--platform) PLATFORM_ARG="${2:-}"; shift ;;
+        --os=*|--platform=*) PLATFORM_ARG="${1#*=}" ;;
+        --curriculum)    CURRICULUM="${2:-}"; shift ;;
+        --curriculum=*)  CURRICULUM="${1#*=}" ;;
+        --python)        PYTHON_ARG="${2:-}"; shift ;;
+        --python=*)      PYTHON_ARG="${1#*=}" ;;
+        -h|--help)       usage; exit 0 ;;
         *) echo "setup.sh: unknown argument '$1'"; usage; exit 2 ;;
     esac
     shift
 done
+case "$PLATFORM_ARG" in
+    ""|auto|windows|mac|linux) ;;
+    *) echo "setup.sh: --os must be auto, windows, mac or linux (got '$PLATFORM_ARG')"; exit 2 ;;
+esac
+case "$CURRICULUM" in
+    ""|oneshot|outreach|prereq|mites) ;;
+    *) echo "setup.sh: --curriculum must be oneshot, outreach, prereq or mites (got '$CURRICULUM')"; exit 2 ;;
+esac
+if [ ! -f "${SCRIPT_DIR}/installer_common.sh" ]; then
+    echo "[ERROR] installer_common.sh is missing from ${SCRIPT_DIR}. Download the installer again."
+    exit 1
+fi
+# shellcheck source=installer_common.sh
+. "${SCRIPT_DIR}/installer_common.sh"
+
+# --system-deps: the root part of a Windows install (install.ps1 runs it as root, so the student
+# is never asked for a sudo password). Writes nothing in the installer folder.
+if $SYSTEM_DEPS_ONLY; then
+    rc_install_system_packages
+    exit $?
+fi
 
 # ============================================================================
 # Logging setup
@@ -107,13 +143,6 @@ log "Setup log: $LOG_FILE"
 # Preflight: stop early on systems the toolchain cannot support (RC27-17).
 # 'setup.sh --check' runs only these checks.
 # ============================================================================
-if [ ! -f "${SCRIPT_DIR}/installer_common.sh" ]; then
-    echo "[ERROR] installer_common.sh is missing from ${SCRIPT_DIR}. Download the installer again."
-    exit 1
-fi
-# shellcheck source=installer_common.sh
-. "${SCRIPT_DIR}/installer_common.sh"
-
 log "Checking this computer..."
 rc_preflight_os 2>&1 | tee -a "$LOG_FILE"
 PREFLIGHT_RC=${PIPESTATUS[0]}
@@ -167,32 +196,48 @@ if [ "$ALREADY_INSTALLED" = true ]; then
     exit 1
 fi
 
-log '[1/4] Select your operating system: [windows, mac, linux]'
-select PLATFORM in windows mac linux
-do
-    case $PLATFORM in
-        windows|mac|linux)
-            log_silent "Platform selected: $PLATFORM"
-            break
-            ;;
-        *)
-            ;;
-    esac
-done
+# Choices given on the command line (or --yes) are never asked.
+if [ -z "$PLATFORM_ARG" ] && $ASSUME_YES; then
+    PLATFORM_ARG=auto
+fi
+if [ "$PLATFORM_ARG" = auto ]; then
+    PLATFORM=$(rc_detect_platform "$NEO_DIR")
+    log "[1/4] Operating system: ${PLATFORM} (detected)"
+elif [ -n "$PLATFORM_ARG" ]; then
+    PLATFORM="$PLATFORM_ARG"
+    log "[1/4] Operating system: ${PLATFORM}"
+else
+    log '[1/4] Select your operating system: [windows, mac, linux]'
+    select PLATFORM in windows mac linux
+    do
+        case $PLATFORM in
+            windows|mac|linux) break ;;
+            *) ;;
+        esac
+    done
+fi
+log_silent "Platform selected: $PLATFORM"
 
-log '[2/4] Select your course curriculum: [oneshot, outreach, prereq, mites]'
-rc_print_curricula
-select CURRICULUM in oneshot outreach prereq mites
-do
-    case $CURRICULUM in
-        oneshot|outreach|prereq|mites)
-            log_silent "Curriculum selected: $CURRICULUM"
-            break
-            ;;
-        *)
-            ;;
-    esac
-done
+if [ -n "$CURRICULUM" ]; then
+    log "[2/4] Course curriculum: ${CURRICULUM}"
+elif $ASSUME_YES; then
+    log ""
+    log "[ERROR] --yes needs --curriculum: the labs to install. Choose the one your course's setup page names:"
+    rc_print_curricula
+    log_silent "========== SETUP LOG END (ABORTED: no --curriculum) =========="
+    exit 2
+else
+    log '[2/4] Select your course curriculum: [oneshot, outreach, prereq, mites]'
+    rc_print_curricula
+    select CURRICULUM in oneshot outreach prereq mites
+    do
+        case $CURRICULUM in
+            oneshot|outreach|prereq|mites) break ;;
+            *) ;;
+        esac
+    done
+fi
+log_silent "Curriculum selected: $CURRICULUM"
 # select ends with nothing chosen at end of input: stop before changing anything.
 if [ -z "$PLATFORM" ] || [ -z "$CURRICULUM" ]; then
     log ""

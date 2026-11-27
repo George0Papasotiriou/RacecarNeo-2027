@@ -272,6 +272,26 @@ rc_wsl1_message() {
     echo "       wsl --install --no-distribution, and restart Windows.)"
 }
 
+# rc_detect_platform [neo_dir]: the simulator platform for --os auto: that of a simulator already
+# installed in <neo_dir>, else this computer (WSL: windows, macOS: mac, otherwise linux).
+rc_detect_platform() {
+    local d
+    for d in "${1:-/nonexistent}/RacecarNeo-Simulator"/RacecarSim_*; do
+        case "${d##*/}" in
+            RacecarSim_Windows_*) echo windows; return ;;
+            RacecarSim_Mac_*)     echo mac; return ;;
+            RacecarSim_Linux_*)   echo linux; return ;;
+        esac
+    done
+    if [ "$(uname -s 2>/dev/null)" = Darwin ]; then
+        echo mac
+    elif [ "$(rc_wsl_version)" != 0 ]; then
+        echo windows
+    else
+        echo linux
+    fi
+}
+
 # rc_os_release_field <FIELD>: value of a field in /etc/os-release (empty if missing).
 rc_os_release_field() {
     [ -r "$_RC_OS_RELEASE" ] || return 0
