@@ -168,32 +168,25 @@ if ! PYTHON_VERSION=$(rc_resolve_python "$PYTHON_ARG" 2>&1); then
 fi
 log_silent "Python version: ${PYTHON_VERSION}"
 
-# Check if setup has already been run
-ALREADY_INSTALLED=false
-if [ -f "${SCRIPT_DIR}/.local_bashrc.sh" ] || [ -d "${NEO_DIR}/racecar-venv" ] || [ -d "${NEO_DIR}/RacecarNeo-Simulator" ]; then
-    ALREADY_INSTALLED=true
+# Running setup.sh again is safe: it completes an existing installation and never replaces
+# what is there (labs, library, simulator, racecar-venv, .config). Updates are update.sh's job.
+if [ -f "${SCRIPT_DIR}/.local_bashrc.sh" ] || [ -d "${NEO_DIR}/racecar-venv" ] \
+   || [ -e "${NEO_DIR}/RacecarNeo-Simulator" ] || [ -d "${RACECAR_DIR}/labs" ]; then
+    log "An existing installation was found: setup.sh only adds what is missing. Your labs,"
+    log "library, simulator, racecar-venv and .config are kept (update.sh updates them)."
 fi
 
-if [ "$ALREADY_INSTALLED" = true ]; then
-    echo ""
-    echo -e "\e[1;31m=========================================================================="
-    echo "[ERROR] A previous installation was detected."
-    echo "=========================================================================="
-    echo ""
-    echo "Running setup again can cause nested or duplicate folders."
-    echo "To reinstall, delete the entire racecar-neo-installer folder and start fresh:"
-    echo ""
-    echo "  rm -rf ${NEO_DIR}"
-    echo "  git clone https://github.com/MITRacecarNeo/racecar-neo-installer.git"
-    echo "  bash racecar-neo-installer/racecar-student/scripts/setup.sh"
-    echo ""
-    echo "If you only need to update labs, library, or the simulator, use:"
-    echo "  bash ${SCRIPT_DIR}/update.sh"
-    echo -e "==========================================================================\e[0m"
-    echo ""
-    log_silent "ABORTED: previous installation detected"
-    log_silent "========== SETUP LOG END (ABORTED) =========="
-    exit 1
+# An existing racecar-venv is kept with its Python. Asking for another version is an error here.
+VENV_VERSION=""
+VENV_PY=$(rc_venv_python "$NEO_DIR") && VENV_VERSION=$(rc_python_version "$VENV_PY")
+if [ -n "$VENV_VERSION" ] && [ "$VENV_VERSION" != "$PYTHON_VERSION" ]; then
+    if [ -n "${PYTHON_ARG}${RACECAR_PYTHON:-}" ]; then
+        log "[ERROR] racecar-venv already uses Python ${VENV_VERSION}, and setup.sh does not replace it."
+        log "        Move or delete ${NEO_DIR}/racecar-venv first to use Python ${PYTHON_VERSION}."
+        log_silent "========== SETUP LOG END (ABORTED: racecar-venv is Python ${VENV_VERSION}) =========="
+        exit 2
+    fi
+    PYTHON_VERSION="$VENV_VERSION"
 fi
 
 # Choices given on the command line (or --yes) are never asked.
@@ -218,7 +211,10 @@ else
 fi
 log_silent "Platform selected: $PLATFORM"
 
-if [ -n "$CURRICULUM" ]; then
+if [ -d "${RACECAR_DIR}/labs" ]; then
+    log "[2/4] Course curriculum: keeping your labs folder${CURRICULUM:+ (to replace it with ${CURRICULUM} labs: update.sh labs --curriculum ${CURRICULUM})}"
+    CURRICULUM="(existing labs)"
+elif [ -n "$CURRICULUM" ]; then
     log "[2/4] Course curriculum: ${CURRICULUM}"
 elif $ASSUME_YES; then
     log ""
@@ -281,15 +277,34 @@ fi
 LIB_TMP="${RACECAR_DIR}/racecar-neo-library"
 LABS_TMP="${RACECAR_DIR}/racecar-neo-${CURRICULUM}-labs"
 
-# Wipe any partial prior install before cloning. On Windows, also clear the
+# Download only what is missing. A simulator folder without a RacecarSim_* build is a partial
+# download and is replaced.
+NEED_SIM=true; NEED_LIB=true; NEED_LABS=true
+SIM_BUILD=$(find -L "$SIM_DEST" -maxdepth 1 -mindepth 1 -type d -name 'RacecarSim_*' 2>/dev/null | head -n1)
+if [ -n "$SIM_BUILD" ] || { [ "${RACECAR_SKIP_SIM:-0}" = 1 ] && [ -d "$SIM_DEST" ]; }; then
+    NEED_SIM=false
+    case "${SIM_BUILD##*/}" in
+        ""|RacecarSim_"$(rc_platform_label "$PLATFORM")"_*) ;;
+        *) log "[WARN] The simulator installed is ${SIM_BUILD##*/}, not the ${PLATFORM} one; keeping it (to switch: update.sh sim --os ${PLATFORM})." ;;
+    esac
+fi
+[ -d "${RACECAR_DIR}/library" ] && NEED_LIB=false
+[ -d "${RACECAR_DIR}/labs" ] && NEED_LABS=false
+
+# Wipe any partial prior download before cloning. On Windows, also clear the
 # WSL-side symlink (or leftover real directory from an older in-place clone).
-rm -rf "${SIM_DEST}" "${LIB_TMP}" "${LABS_TMP}"
-if [ "$PLATFORM" == 'windows' ]; then
-    if [ -L "${NEO_DIR}/RacecarNeo-Simulator" ] || [ -e "${NEO_DIR}/RacecarNeo-Simulator" ]; then
-        rm -rf "${NEO_DIR}/RacecarNeo-Simulator"
+if $NEED_SIM; then
+    rm -rf "${SIM_DEST}"
+    if [ "$PLATFORM" == 'windows' ]; then
+        if [ -L "${NEO_DIR}/RacecarNeo-Simulator" ] || [ -e "${NEO_DIR}/RacecarNeo-Simulator" ]; then
+            rm -rf "${NEO_DIR}/RacecarNeo-Simulator"
+        fi
     fi
 fi
+$NEED_LIB && rm -rf "${LIB_TMP}"
+$NEED_LABS && rm -rf "${LABS_TMP}"
 
+if $NEED_SIM || $NEED_LIB || $NEED_LABS; then
 log "[3/4] Cloning simulator, library, and labs in parallel..."
 log_silent "Clone targets: sim → ${SIM_DEST}, lib → ${LIB_TMP}, labs → ${LABS_TMP}"
 
@@ -299,7 +314,10 @@ LABS_CLONE_LOG="${LOG_DIR}/.clone_labs.tmp"
 
 # --depth 1 implies --single-branch; -b PLATFORM still selects sim's branch.
 # RACECAR_SKIP_SIM=1 skips the simulator download (~300 MB), e.g. for CI. Default: off.
-if [ "${RACECAR_SKIP_SIM:-0}" = 1 ]; then
+# Parts that are already there count as done at once.
+if ! $NEED_SIM; then
+    true &
+elif [ "${RACECAR_SKIP_SIM:-0}" = 1 ]; then
     log "RACECAR_SKIP_SIM=1: not downloading the simulator."
     mkdir -p "${SIM_DEST}"
     true &
@@ -307,9 +325,17 @@ else
     git clone --depth 1 --progress -b "${PLATFORM}" "${SIM_URL}" "${SIM_DEST}" >"${SIM_CLONE_LOG}" 2>&1 &
 fi
 SIM_PID=$!
-git clone --depth 1 --progress "${LIB_URL}" "${LIB_TMP}" >"${LIB_CLONE_LOG}" 2>&1 &
+if $NEED_LIB; then
+    git clone --depth 1 --progress "${LIB_URL}" "${LIB_TMP}" >"${LIB_CLONE_LOG}" 2>&1 &
+else
+    true &
+fi
 LIB_PID=$!
-git clone --depth 1 --progress "${CURR_URL}${CURRICULUM}-labs" "${LABS_TMP}" >"${LABS_CLONE_LOG}" 2>&1 &
+if $NEED_LABS; then
+    git clone --depth 1 --progress "${CURR_URL}${CURRICULUM}-labs" "${LABS_TMP}" >"${LABS_CLONE_LOG}" 2>&1 &
+else
+    true &
+fi
 LABS_PID=$!
 
 # Spinner only on TTY; silent wait when piped.
@@ -379,24 +405,31 @@ fi
 
 log "All repositories cloned successfully."
 
-# Drop the sim's .git/ — ~150-250 MB of dead weight; students never use it.
-# (lib/labs .git/ is inside their temp wrappers, removed below.)
-rm -rf "${SIM_DEST}/.git"
-
-# Post-clone wiring
-if [ "$PLATFORM" == 'windows' ]; then
-    # Symlink the Windows-side clone back into NEO_DIR so the rest of the
-    # tooling (post-setup checks, racecar_tool.sh, update.sh) sees the same
-    # ${NEO_DIR}/RacecarNeo-Simulator path on every platform.
-    ln -sfn "${SIM_DEST}" "${NEO_DIR}/RacecarNeo-Simulator"
-elif [ "$PLATFORM" == 'mac' ]; then
-    chmod -R 777 "${SIM_DEST}"
+if $NEED_SIM; then
+    # Drop the sim's .git/ — ~150-250 MB of dead weight; students never use it.
+    # (lib/labs .git/ is inside their temp wrappers, removed below.)
+    rm -rf "${SIM_DEST}/.git"
+    [ "$PLATFORM" == 'mac' ] && chmod -R 777 "${SIM_DEST}"
+fi
+if $NEED_LIB; then
+    mv "${LIB_TMP}/library" "${RACECAR_DIR}/library"
+    rm -rf "${LIB_TMP}"
+fi
+if $NEED_LABS; then
+    mv "${LABS_TMP}/labs" "${RACECAR_DIR}/labs"
+    rm -rf "${LABS_TMP}"
+fi
+else
+    log "[3/4] Simulator, library and labs are already installed."
 fi
 
-mv "${LIB_TMP}/library" "${RACECAR_DIR}/library"
-rm -rf "${LIB_TMP}"
-mv "${LABS_TMP}/labs" "${RACECAR_DIR}/labs"
-rm -rf "${LABS_TMP}"
+# Symlink the Windows-side simulator back into NEO_DIR so the rest of the tooling (post-setup
+# checks, racecar_tool.sh, update.sh) sees ${NEO_DIR}/RacecarNeo-Simulator on every platform.
+if [ "$PLATFORM" == 'windows' ] && [ "$(readlink "${NEO_DIR}/RacecarNeo-Simulator" 2>/dev/null)" != "$SIM_DEST" ]; then
+    if [ -L "${NEO_DIR}/RacecarNeo-Simulator" ] || [ ! -e "${NEO_DIR}/RacecarNeo-Simulator" ]; then
+        ln -sfn "${SIM_DEST}" "${NEO_DIR}/RacecarNeo-Simulator"
+    fi
+fi
 
 log '[4/4] Installing all RACECAR libraries and dependencies...'
 log_silent "Starting ${PLATFORM} setup..."
@@ -415,7 +448,15 @@ elif [ "$(uname -s)" = Linux ]; then
 fi
 
 # Python for racecar-venv: uv installs it into the home folder (RC27-70). --python X.Y or
-# RACECAR_PYTHON=X.Y picks the version.
+# RACECAR_PYTHON=X.Y picks the version. A working racecar-venv is kept as it is.
+cd "$NEO_DIR" || exit 1
+if [ -n "$VENV_VERSION" ]; then
+    log "racecar-venv already exists (Python ${VENV_VERSION}): keeping it."
+else
+if [ -e "${NEO_DIR}/racecar-venv" ]; then
+    log "racecar-venv exists but does not work: creating it again."
+    rm -rf "${NEO_DIR}/racecar-venv"
+fi
 log "Finding or installing Python ${PYTHON_VERSION} (uv)..."
 PYTHON_BIN=$(rc_provision_python "$PYTHON_VERSION" 2> >(tee -a "$LOG_FILE" >&2))
 if [ -z "$PYTHON_BIN" ]; then
@@ -427,7 +468,6 @@ if [ -z "$PYTHON_BIN" ]; then
 fi
 log "Using Python ${PYTHON_VERSION}: ${PYTHON_BIN}"
 
-cd "$NEO_DIR" || exit 1
 log "Creating the Python ${PYTHON_VERSION} virtual environment (racecar-venv)..."
 run_cmd "$PYTHON_BIN" -m venv racecar-venv
 if [ ! -f "${NEO_DIR}/racecar-venv/bin/activate" ]; then
@@ -437,13 +477,18 @@ if [ ! -f "${NEO_DIR}/racecar-venv/bin/activate" ]; then
     log_silent "========== SETUP LOG END (ABORTED) =========="
     exit 1
 fi
-log "Installing Python dependencies..."
+fi
+log "Installing Python dependencies (only what is missing)..."
 run_cmd rc_install_requirements "$NEO_DIR" "$SCRIPT_DIR"
 
 # LF line endings for the racecar tool. busybox is not in the Ubuntu 24.04 WSL image, and a
 # missing busybox was logged as a command failure (post-check 9), so use sed.
 rc_strip_cr "${SCRIPT_DIR}/racecar_tool.sh"
 
+# .config holds the student's settings (RACECAR_IP, RACECAR_TEAM): an existing one is kept.
+if [ -f "${SCRIPT_DIR}/.config" ]; then
+    log_silent "Keeping the existing .config"
+else
 log_silent "Writing .config file..."
 # DISPLAY intentionally NOT set on WSL2: WSLg auto-injects DISPLAY=:0 before .bashrc; hardcoding
 # "localhost:42.0" (legacy XLaunch) breaks Qt/cv2.imshow. UDP buffer tuning lives in
@@ -453,10 +498,11 @@ echo "RACECAR_ABSOLUTE_PATH=$(printf '%q' "${RACECAR_DIR}")
 RACECAR_IP=127.0.0.1
 RACECAR_TEAM=student
 RACECAR_CONFIG_LOADED=TRUE" > "${SCRIPT_DIR}/.config"
+fi
 
 # WSL 2 is required (RC27-01). A student who must stay on WSL 1 gets the documented
 # fallback: RACECAR_SIM_IP=127.0.0.1, and DISPLAY=localhost:42.0 only if an X server answers.
-if [ "$PLATFORM" == 'windows' ] && [ "$(rc_wsl_version)" = 1 ]; then
+if [ "$PLATFORM" == 'windows' ] && [ "$(rc_wsl_version)" = 1 ] && ! grep -q "${RC_WSL1_TAG}\$" "${SCRIPT_DIR}/.config"; then
     rc_wsl1_message 2>&1 | tee -a "$LOG_FILE"
     rc_write_wsl1_fallback "${SCRIPT_DIR}/.config" 2>&1 | tee -a "$LOG_FILE"
 fi
@@ -478,15 +524,10 @@ log_silent "Shell configuration complete."
 # sys.path boilerplate at the top of every lab. Python auto-loads .pth files
 # from site-packages at interpreter startup.
 # ============================================================================
-if [ -f "${NEO_DIR}/racecar-venv/bin/activate" ] && [ -d "${RACECAR_DIR}/library" ]; then
-    source "${NEO_DIR}/racecar-venv/bin/activate"
-    SITE_PACKAGES=$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])' 2>/dev/null)
-    if [ -n "$SITE_PACKAGES" ] && [ -d "$SITE_PACKAGES" ]; then
-        echo "${RACECAR_DIR}/library" > "${SITE_PACKAGES}/racecar_student.pth"
-        log_silent "Wrote ${SITE_PACKAGES}/racecar_student.pth → ${RACECAR_DIR}/library"
-    else
-        log_silent "WARNING: could not resolve venv site-packages; skipping .pth wiring"
-    fi
+if PTH=$(rc_write_pth "$NEO_DIR" "$RACECAR_DIR"); then
+    log_silent "Library wiring: ${PTH} → ${RACECAR_DIR}/library"
+else
+    log_silent "WARNING: could not write racecar_student.pth into racecar-venv"
 fi
 
 # ============================================================================
