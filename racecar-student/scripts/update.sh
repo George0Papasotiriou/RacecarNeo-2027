@@ -10,7 +10,10 @@
 #                   bash update.sh library
 #                   bash update.sh labs --curriculum prereq   (your old labs are backed up first)
 #                   bash update.sh scripts
+#                   bash update.sh python [--python X.Y]  (racecar-venv on another Python; labs kept)
 # Options:          --os <windows|mac|linux>  --curriculum <oneshot|outreach|prereq|mites>
+#                   --python X.Y (with 'all' or 'python': move racecar-venv to that Python;
+#                                 default for 'python': the newest tested one)
 #                   --no-self-update (do not refresh the installer scripts first)
 #
 # Every update except 'scripts' first refreshes the installer scripts (this file included) and
@@ -18,7 +21,7 @@
 
 # Marks this update.sh as understanding the arguments above; the self-update only re-runs a
 # new update.sh that has it, and never installs scripts with a lower number (RC27-57).
-UPDATE_PROTOCOL=2
+UPDATE_PROTOCOL=3
 
 # Github locations of simulator, library, and curriculum (labs)
 SIM_URL="https://github.com/MITRacecarNeo/RacecarNeo-Simulator.git"
@@ -39,7 +42,7 @@ RACECAR_DIR=$(dirname "$SCRIPT_DIR")
 NEO_DIR=$(dirname "$RACECAR_DIR")
 
 usage() {
-    sed -n '7,17p' "$SCRIPT_PATH" | sed 's/^# \{0,1\}//'
+    sed -n '7,20p' "$SCRIPT_PATH" | sed 's/^# \{0,1\}//'
 }
 
 # ============================================================================
@@ -48,11 +51,14 @@ usage() {
 ACTION=""
 PLATFORM=""
 CURRICULUM=""
+PYTHON_ARG=""
 SELF_UPDATE=1
 ORIG_ARGS=("$@")
 while [ $# -gt 0 ]; do
     case "$1" in
-        all|labs|library|sim|scripts) ACTION="$1" ;;
+        all|labs|library|sim|scripts|python) ACTION="$1" ;;
+        --python)                     PYTHON_ARG="${2:-}"; shift ;;
+        --python=*)                   PYTHON_ARG="${1#*=}" ;;
         --os|--platform)              PLATFORM="${2:-}"; shift ;;
         --os=*|--platform=*)          PLATFORM="${1#*=}" ;;
         --curriculum)                 CURRICULUM="${2:-}"; shift ;;
@@ -71,6 +77,9 @@ case "$CURRICULUM" in
     ""|oneshot|outreach|prereq|mites) ;;
     *) echo "update.sh: --curriculum must be oneshot, outreach, prereq or mites (got '$CURRICULUM')"; exit 2 ;;
 esac
+if [ -n "$PYTHON_ARG" ] && [ -n "$ACTION" ] && [ "$ACTION" != all ] && [ "$ACTION" != python ]; then
+    echo "update.sh: --python goes with 'all' or 'python' (got '$ACTION')"; exit 2
+fi
 # Choices made on the command line are never asked again.
 ACTION_FROM_ARGS=false
 [ -n "$ACTION" ] && ACTION_FROM_ARGS=true
@@ -151,10 +160,11 @@ if [ -z "$ACTION" ]; then
     echo "  sim      update the simulator"
     echo "  scripts  update the installer scripts and the racecar tool"
     echo "  all      scripts + sim + library, the usual upgrade (never touches labs)"
-    select ACTION in labs library sim scripts all
+    echo "  python   move racecar-venv to the newest tested Python (labs are kept)"
+    select ACTION in labs library sim scripts all python
     do
         case $ACTION in
-            labs|library|sim|scripts|all)
+            labs|library|sim|scripts|all|python)
                 break
                 ;;
             *)
@@ -296,6 +306,7 @@ elif [ "$SELF_UPDATE" = 1 ] && [ "${RACECAR_UPDATE_REEXEC:-0}" != 1 ]; then
             REEXEC_ARGS=("$ACTION" --no-self-update)
             [ -n "$PLATFORM" ] && REEXEC_ARGS+=(--os "$PLATFORM")
             [ -n "$CURRICULUM" ] && REEXEC_ARGS+=(--curriculum "$CURRICULUM")
+            [ -n "$PYTHON_ARG" ] && REEXEC_ARGS+=(--python "$PYTHON_ARG")
             log "Re-running the updated update.sh: update.sh ${REEXEC_ARGS[*]}"
             log_silent "========== UPDATE LOG END (handed over to the updated update.sh) =========="
             export RACECAR_UPDATE_REEXEC=1
@@ -382,6 +393,54 @@ update_library() {
 }
 
 # ============================================================================
+# racecar-venv on another Python: only when asked for ('python', or 'all --python X.Y'). It
+# deletes packages students installed themselves and needs a few minutes online, so an ordinary
+# update never does it on its own.
+# ============================================================================
+VENV_MOVED=""
+update_python() {
+    local want old_py="" old_ver="" new_py backup="" list
+    want=$(rc_resolve_python "$SCRIPT_DIR" "$PYTHON_ARG" 2>&1) || abort "$want"
+    log "[2/3] Moving racecar-venv to Python ${want} (your labs are not touched)..."
+    old_py=$(rc_venv_python "$NEO_DIR") && old_ver=$(rc_python_version "$old_py")
+    if [ "$old_ver" = "$want" ]; then
+        log "racecar-venv already uses Python ${want}: nothing to change."
+        return 0
+    fi
+    new_py=$(rc_provision_python "$want" 2> >(tee -a "$LOG_FILE" >&2))
+    [ -n "$new_py" ] || abort "Python ${want} could not be installed. racecar-venv was NOT changed."
+    if [ -n "$old_ver" ]; then
+        # Packages the student added are lost with the old venv: keep the list to reinstall them.
+        list="${LOG_DIR}/racecar-venv-python${old_ver}-packages_$(date '+%Y-%m-%d_%H-%M-%S').txt"
+        if "$old_py" -m pip freeze > "$list" 2>/dev/null; then
+            log "Packages in the old racecar-venv: ${list}"
+        else
+            rm -f "$list"
+        fi
+    fi
+    if [ -e "${NEO_DIR}/racecar-venv" ]; then
+        backup="${NEO_DIR}/racecar-venv.python${old_ver:-broken}.old"
+        rm -rf "$backup"
+        mv "${NEO_DIR}/racecar-venv" "$backup" || abort "Could not move the old racecar-venv aside. Nothing was changed."
+    fi
+    log "Creating racecar-venv with Python ${want} and installing the tested packages..."
+    if ! (cd "$NEO_DIR" && run_cmd "$new_py" -m venv racecar-venv) \
+        || ! run_cmd rc_install_requirements "$NEO_DIR" "$SCRIPT_DIR" fresh \
+        || ! rc_write_pth "$NEO_DIR" "$RACECAR_DIR" >/dev/null \
+        || ! (cd / && "${NEO_DIR}/racecar-venv/bin/python3" -c "import racecar_core, racecar_utils") >/dev/null 2>&1; then
+        rm -rf "${NEO_DIR}/racecar-venv"
+        if [ -n "$backup" ]; then
+            mv "$backup" "${NEO_DIR}/racecar-venv"
+            abort "Could not set up racecar-venv on Python ${want}; your previous racecar-venv (Python ${old_ver:-?}) was put back unchanged. Details: ${LOG_FILE}"
+        fi
+        abort "Could not set up racecar-venv on Python ${want}. Details: ${LOG_FILE}"
+    fi
+    rm -rf "$backup"
+    VENV_MOVED="$want"
+    log "racecar-venv now uses Python ${want} (before: ${old_ver:-missing})."
+}
+
+# ============================================================================
 # Simulator
 # ============================================================================
 update_sim() {
@@ -452,8 +511,10 @@ case "$ACTION" in
     labs)    update_labs ;;
     library) update_library ;;
     sim)     update_sim ;;
+    python)  update_python ;;
     all)
         update_sim
+        [ -n "$PYTHON_ARG" ] && update_python
         update_library
         ;;
 esac
@@ -566,7 +627,7 @@ case "$ACTION" in
             fi
         fi
         ;;
-    library) check_library ;;
+    library|python) check_library ;;
     sim)     check_sim ;;
     scripts) check_scripts ;;
     all)
@@ -614,6 +675,17 @@ else
     check_pass "No command failures detected in log file"
 fi
 
+# racecar-venv's Python: report it, and say how to move to the default (never done unasked).
+VENV_PY=$(rc_venv_python "$NEO_DIR") && VENV_VERSION=$(rc_python_version "$VENV_PY")
+DEFAULT_PYTHON=$(rc_resolve_python "$SCRIPT_DIR" default 2>/dev/null)
+if [ "$ACTION" != labs ] && [ -n "${VENV_VERSION:-}" ] && [ -n "$DEFAULT_PYTHON" ] && [ "$VENV_VERSION" != "$DEFAULT_PYTHON" ]; then
+    log ""
+    log "Note: racecar-venv uses Python ${VENV_VERSION}; new installs use Python ${DEFAULT_PYTHON}."
+    log "      It keeps working as it is. To move it (labs are kept; packages you added yourself"
+    log "      are listed in .logs so you can reinstall them), close RacecarSim and run:"
+    log "          bash \"${SCRIPT_DIR}/update.sh\" python"
+fi
+
 # Simulator and library must be updated together (RC27-12).
 VERSION_OK=true
 if [ "$ACTION" != labs ]; then
@@ -658,6 +730,7 @@ if [ "$FOLDER" == 'labs' ]; then
 elif [ "$FOLDER" == 'sim' ] || [ "$FOLDER" == 'all' ]; then
     echo -e "  Platform:         \e[1m${PLATFORM}\e[0m"
 fi
+[ -n "$VENV_MOVED" ] && echo -e "  racecar-venv:     \e[1mPython ${VENV_MOVED}\e[0m"
 echo -e "  Install location: \e[1m${NEO_DIR}\e[0m"
 echo -e "  Log file:         \e[1m${LOG_FILE}\e[0m"
 echo -e "  Duration:         \e[1m${UPDATE_MINUTES}m ${UPDATE_SECONDS}s\e[0m"

@@ -184,7 +184,7 @@ VENV_PY=$(rc_venv_python "$NEO_DIR") && VENV_VERSION=$(rc_python_version "$VENV_
 if [ -n "$VENV_VERSION" ] && [ "$VENV_VERSION" != "$PYTHON_VERSION" ]; then
     if [ -n "${PYTHON_ARG}${RACECAR_PYTHON:-}" ]; then
         log "[ERROR] racecar-venv already uses Python ${VENV_VERSION}, and setup.sh does not replace it."
-        log "        Move or delete ${NEO_DIR}/racecar-venv first to use Python ${PYTHON_VERSION}."
+        log "        To move it to Python ${PYTHON_VERSION} (labs are kept): bash \"${SCRIPT_DIR}/update.sh\" python --python ${PYTHON_VERSION}"
         log_silent "========== SETUP LOG END (ABORTED: racecar-venv is Python ${VENV_VERSION}) =========="
         exit 2
     fi
