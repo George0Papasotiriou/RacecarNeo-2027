@@ -199,11 +199,13 @@ if (Test-Path -LiteralPath $simDir -PathType Container) {
         Select-Object -First 1 | ForEach-Object { Get-Item -LiteralPath $_ }
 }
 $lnk = Join-Path $ShortcutDir 'RacecarSim.lnk'
+$shell = New-Object -ComObject WScript.Shell
 if (-not $exe) {
     Write-Host "RacecarSim.exe is not in $env:USERPROFILE\RacecarNeo-Simulator yet; no shortcut was made." -ForegroundColor Yellow
+} elseif ((Test-Path -LiteralPath $lnk) -and $shell.CreateShortcut($lnk).TargetPath -eq $exe.FullName) {
+    Write-Host "Shortcut already there: $lnk"
 } elseif ($PSCmdlet.ShouldProcess($lnk, "Create a shortcut to $($exe.FullName)")) {
     $null = New-Item -ItemType Directory -Force -Path $ShortcutDir
-    $shell = New-Object -ComObject WScript.Shell
     $link = $shell.CreateShortcut($lnk)
     $link.TargetPath = $exe.FullName
     $link.WorkingDirectory = $exe.DirectoryName
