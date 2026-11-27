@@ -1243,6 +1243,10 @@ def get_ar_markers(
     detector = cv.aruco.ArucoDetector(dictionary, params)
     corners, ids, _ = detector.detectMarkers(color_image)
 
+    # OpenCV 4 returns ids shaped (N, 1) (None if no marker); OpenCV 5 returns (N,)
+    if ids is not None:
+        ids = np.asarray(ids).reshape(-1, 1)
+
     # Create an ARMarker object for each detected marker
     markers: list[ARMarker] = []
     for i in range(len(corners)):
