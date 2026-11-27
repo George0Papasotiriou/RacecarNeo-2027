@@ -1,9 +1,9 @@
 name: installer-ci
 
 # ShellCheck, the hermetic installer tests, the dependency lock files, the PowerShell bootstrap,
-# and a real non-interactive setup on Ubuntu 22.04, Ubuntu 24.04 and macOS 14 with the default
-# (newest tested) Python, run twice to prove the second run changes nothing. Nothing here pushes
-# or publishes.
+# and a real non-interactive setup on Ubuntu 22.04, Ubuntu 24.04 and macOS 15 (Apple silicon and
+# Intel) with the default (newest tested) Python, run twice to prove the second run changes
+# nothing. Nothing here pushes or publishes.
 
 on:
   push:
@@ -17,7 +17,7 @@ jobs:
   shellcheck:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: ShellCheck (warnings and errors)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
@@ -27,8 +27,8 @@ jobs:
   unit-tests:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           # The sandbox's tested Pythons (tests/helpers.sh): 3.9 (legacy) and 3.10 (default).
           python-version: |
@@ -40,7 +40,7 @@ jobs:
   constraints:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install uv (the version setup.sh pins)
         run: |
           v=$(sed -n 's/^RC_UV_VERSION="\([^"]*\)".*/\1/p' racecar-student/scripts/installer_common.sh)
@@ -52,7 +52,7 @@ jobs:
   install-ps1:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: install.ps1 parses (Windows PowerShell 5.1)
         shell: powershell
         run: |
@@ -69,13 +69,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-24.04, macos-14]
+        os: [ubuntu-22.04, ubuntu-24.04, macos-15, macos-15-intel]   # macOS: Apple silicon, Intel
     runs-on: ${{ matrix.os }}
     env:
       # macOS: skip the ~300 MB simulator download (the Linux jobs download theirs).
       RACECAR_SKIP_SIM: ${{ startsWith(matrix.os, 'macos') && '1' || '0' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Place the installer where students clone it
         run: cp -r "$GITHUB_WORKSPACE" "$HOME/racecar-neo-installer"
       - name: setup.sh --check
@@ -110,7 +110,7 @@ jobs:
           bash "$HOME/racecar-neo-installer/racecar-student/scripts/update.sh" all --os linux --no-self-update | tee update.out
           grep -E "All [0-9]+ checks passed" update.out
           grep "Simulator and library match" update.out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: setup-logs-${{ matrix.os }}
