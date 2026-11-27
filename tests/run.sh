@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Installer test runner. Hermetic: every test gets its own HOME, fake GitHub remotes (git
 # url.insteadOf) and stub commands; nothing is downloaded and nothing outside the sandbox is
-# written. Needs bash, git and python3 (with venv) on Linux or WSL, and python3.9 on PATH (for
-# example from actions/setup-python); the sandboxes see that interpreter, never the machine's uv.
+# written. Needs bash, git and python3 (with venv) on Linux or WSL, and python3.9 and python3.10 on
+# PATH (for example from actions/setup-python): the sandboxes see those interpreters (the tested
+# Pythons of tests/helpers.sh test_constraints), never the machine's uv.
 #
 #   bash tests/run.sh                 # all tests
 #   bash tests/run.sh update          # only tests/test_update*.sh
