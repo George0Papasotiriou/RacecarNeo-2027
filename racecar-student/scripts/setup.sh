@@ -7,7 +7,8 @@
 # Options:  --yes, -y          never ask: --os defaults to auto, --curriculum is required
 #           --os <auto|windows|mac|linux>   simulator platform; auto = this computer (WSL: windows)
 #           --curriculum <oneshot|outreach|prereq|mites>   which labs to install
-#           --python X.Y       Python version for racecar-venv (default 3.9; same as RACECAR_PYTHON)
+#           --python X.Y       Python version for racecar-venv (default: the newest tested one, see
+#                              constraints/; same as RACECAR_PYTHON=X.Y)
 #           --check            only check this computer (OS version, WSL, free disk space)
 #           --system-deps      only install the Ubuntu packages (as root, or with sudo), then stop
 
@@ -161,7 +162,7 @@ if [ "$PREFLIGHT_RC" -ne 0 ]; then
 fi
 
 # Python version for racecar-venv: --python, else RACECAR_PYTHON, else the default.
-if ! PYTHON_VERSION=$(rc_resolve_python "$PYTHON_ARG" 2>&1); then
+if ! PYTHON_VERSION=$(rc_resolve_python "$SCRIPT_DIR" "$PYTHON_ARG" 2>&1); then
     log "[ERROR] ${PYTHON_VERSION}"
     log_silent "========== SETUP LOG END (ABORTED: --python) =========="
     exit 2
@@ -178,6 +179,7 @@ fi
 
 # An existing racecar-venv is kept with its Python. Asking for another version is an error here.
 VENV_VERSION=""
+VENV_FRESH=""
 VENV_PY=$(rc_venv_python "$NEO_DIR") && VENV_VERSION=$(rc_python_version "$VENV_PY")
 if [ -n "$VENV_VERSION" ] && [ "$VENV_VERSION" != "$PYTHON_VERSION" ]; then
     if [ -n "${PYTHON_ARG}${RACECAR_PYTHON:-}" ]; then
@@ -457,6 +459,7 @@ if [ -e "${NEO_DIR}/racecar-venv" ]; then
     log "racecar-venv exists but does not work: creating it again."
     rm -rf "${NEO_DIR}/racecar-venv"
 fi
+VENV_FRESH=fresh
 log "Finding or installing Python ${PYTHON_VERSION} (uv)..."
 PYTHON_BIN=$(rc_provision_python "$PYTHON_VERSION" 2> >(tee -a "$LOG_FILE" >&2))
 if [ -z "$PYTHON_BIN" ]; then
@@ -479,7 +482,7 @@ if [ ! -f "${NEO_DIR}/racecar-venv/bin/activate" ]; then
 fi
 fi
 log "Installing Python dependencies (only what is missing)..."
-run_cmd rc_install_requirements "$NEO_DIR" "$SCRIPT_DIR"
+run_cmd rc_install_requirements "$NEO_DIR" "$SCRIPT_DIR" "${VENV_FRESH:-}"
 
 # LF line endings for the racecar tool. busybox is not in the Ubuntu 24.04 WSL image, and a
 # missing busybox was logged as a command failure (post-check 9), so use sed.

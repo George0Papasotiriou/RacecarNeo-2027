@@ -90,7 +90,7 @@ test_library_update_writes_pth_and_reinstalls_requirements() {
     run_update library --no-self-update
     assert_file "$(venv_site)/racecar_student.pth"
     assert_eq "$(cat "$(venv_site)/racecar_student.pth")" "$RDIR/library"
-    assert_contains "$(ls "$SDIR"/.logs/update_*.log | tail -n1)" "RUNNING: .*-m pip install -r .*requirements.txt"
+    assert_contains "$SB/state/uv_calls" "pip install --python $NEO/racecar-venv/bin/python3 -r .*requirements.txt"
     ( cd / && "$NEO/racecar-venv/bin/python3" -c "import racecar_core; assert racecar_core.PROTOCOL == 2" ) \
         || fail "racecar_core not importable from racecar-venv"
 }

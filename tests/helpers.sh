@@ -87,6 +87,7 @@ make_remotes() {
     cp -a "$SCRIPTS_SRC" "$d/inst/racecar-student/scripts"
     rm -rf "$d/inst/racecar-student/scripts/.logs" "$d/inst/racecar-student/scripts/.config" "$d/inst/racecar-student/scripts/.local_bashrc.sh"
     : > "$d/inst/racecar-student/scripts/requirements.txt"
+    test_constraints "$d/inst/racecar-student/scripts"
     _publish racecar-neo-installer main "$d/inst"
 }
 
@@ -135,6 +136,7 @@ make_install() {
     cp -a "$SCRIPTS_SRC" "$SDIR"
     rm -rf "$SDIR/.logs" "$SDIR/.config" "$SDIR/.local_bashrc.sh"
     : > "$SDIR/requirements.txt"
+    test_constraints "$SDIR"
     _library_tree "$RDIR" 1
     echo "# my lab work" > "$RDIR/labs/lab_a/lab_a.py"
     echo "student notes" > "$RDIR/labs/my_notes.txt"
@@ -182,6 +184,15 @@ make_fresh_installer() {
     cp -a "$SCRIPTS_SRC" "$SDIR"
     rm -rf "$SDIR/.logs" "$SDIR/.config" "$SDIR/.local_bashrc.sh"
     : > "$SDIR/requirements.txt"
+    test_constraints "$SDIR"
+}
+
+# test_constraints <scripts dir>: the tested Pythons in a sandbox are this machine's 3.9 (legacy)
+# and 3.10, so the default for a new racecar-venv is 3.10. The lock files are empty (offline).
+test_constraints() {
+    rm -rf "$1/constraints"; mkdir -p "$1/constraints"
+    echo '# racecar: legacy (test)' > "$1/constraints/py3.9.txt"
+    echo '# test' > "$1/constraints/py3.10.txt"
 }
 
 # hide_commands <name...>: rebuild PATH so the named commands are not found (e.g. python3.9).

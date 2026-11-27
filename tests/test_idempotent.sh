@@ -54,9 +54,9 @@ test_rerun_asking_for_another_python_stops_without_changes() {
     _native_linux
     run_setup '' --yes --curriculum prereq                # default Python
     _tree_sums > "$SB/before.sums"
-    run_setup '' --yes --curriculum prereq --python 3.10
+    run_setup '' --yes --curriculum prereq --python 3.9
     assert_eq "$(rc)" 2
-    assert_contains "$SB/out" "racecar-venv already uses Python 3.9"
+    assert_contains "$SB/out" "racecar-venv already uses Python 3.10"
     _tree_sums > "$SB/after.sums"
     diff "$SB/before.sums" "$SB/after.sums" || fail "files changed"
 }

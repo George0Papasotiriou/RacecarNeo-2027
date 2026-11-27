@@ -12,8 +12,8 @@ test_linux_setup_gets_python_from_uv_without_sudo() {
     run_setup '3\n3\n'                               # 3) linux, 3) prereq
     assert_contains "$SB/out" "All [0-9]+ checks passed"
     assert_no_file "$SB/state/sudo_calls"            # system packages present: no sudo at all
-    assert_contains "$SB/state/uv_calls" "python install 3\.9"
-    assert_eq "$(_venv_version)" 3.9
+    assert_contains "$SB/state/uv_calls" "python install 3.10"
+    assert_eq "$(_venv_version)" 3.10
     assert_not_contains "$(_setup_log)" "deadsnakes|add-apt-repository"
 }
 
@@ -29,17 +29,17 @@ test_only_missing_system_packages_are_installed_with_apt() {
 test_python_flag_picks_the_version() {
     make_fresh_installer
     fake_os_release ubuntu 22.04 jammy
-    run_setup '3\n3\n' --python 3.10
-    assert_eq "$(_venv_version)" 3.10
-    assert_contains "$SB/state/uv_calls" "python install 3\.10"
+    run_setup '3\n3\n' --python 3.9
+    assert_eq "$(_venv_version)" 3.9
+    assert_contains "$SB/state/uv_calls" "python install 3.9"
     assert_contains "$SB/out" "\[PASS\].*Library wired into venv"
 }
 
 test_racecar_python_env_picks_the_version() {
     make_fresh_installer
     fake_os_release ubuntu 22.04 jammy
-    RACECAR_PYTHON=3.10 run_setup '3\n3\n'
-    assert_eq "$(_venv_version)" 3.10
+    RACECAR_PYTHON=3.9 run_setup '3\n3\n'
+    assert_eq "$(_venv_version)" 3.9
 }
 
 test_malformed_python_version_stops_before_changing_anything() {

@@ -375,9 +375,10 @@ update_library() {
         log_silent "WARNING: Command exited with code 1: could not write racecar_student.pth"
         log "Could not write racecar_student.pth into racecar-venv."
     fi
-    log "Reinstalling Python dependencies from requirements.txt..."
-    run_cmd "$py" -m pip install --upgrade pip
-    run_cmd "$py" -m pip install -r "${SCRIPT_DIR}/requirements.txt"
+    # The tested versions for racecar-venv's Python (constraints/); on a legacy Python (3.9) only
+    # missing packages are added, so a working install is left as it is.
+    log "Installing Python dependencies from requirements.txt (tested versions)..."
+    run_cmd rc_install_requirements "$NEO_DIR" "$SCRIPT_DIR"
 }
 
 # ============================================================================
