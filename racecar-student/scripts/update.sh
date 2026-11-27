@@ -464,7 +464,8 @@ update_sim() {
         # See setup.sh: simulator lives on the Windows drive to
         # avoid the UNC-path DLL loader restriction;
         # NEO_DIR/RacecarNeo-Simulator is a symlink pointing to it.
-        win_profile=$(cd /tmp && cmd.exe /c "echo %USERPROFILE%" 2>/dev/null | tr -d '\r' | tail -n1)
+        win_profile="${RACECAR_WIN_PROFILE:-}"
+        [ -n "$win_profile" ] || win_profile=$(cd /tmp && cmd.exe /c "echo %USERPROFILE%" 2>/dev/null | tr -d '\r' | tail -n1)
         [ -n "$win_profile" ] || abort "Could not detect Windows user profile via cmd.exe. WSL must be able to invoke cmd.exe to update the simulator on the Windows drive."
         win_profile_wsl=$(wslpath -u "$win_profile" 2>/dev/null)
         if [ -z "$win_profile_wsl" ] || [ ! -d "$win_profile_wsl" ]; then

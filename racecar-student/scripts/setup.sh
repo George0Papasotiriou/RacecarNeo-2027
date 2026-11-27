@@ -250,8 +250,10 @@ fi
 # cmd.exe runs from /tmp to dodge the UNC-cwd warning; %USERPROFILE% (not
 # %USERNAME%) is the on-disk folder name, so renamed accounts, Microsoft
 # accounts, and profile folders containing spaces all work.
+# install.ps1 passes the profile it runs under as RACECAR_WIN_PROFILE (through WSLENV).
 if [ "$PLATFORM" == 'windows' ]; then
-    WIN_PROFILE=$(cd /tmp && cmd.exe /c "echo %USERPROFILE%" 2>/dev/null | tr -d '\r' | tail -n1)
+    WIN_PROFILE="${RACECAR_WIN_PROFILE:-}"
+    [ -n "$WIN_PROFILE" ] || WIN_PROFILE=$(cd /tmp && cmd.exe /c "echo %USERPROFILE%" 2>/dev/null | tr -d '\r' | tail -n1)
     if [ -z "$WIN_PROFILE" ]; then
         log ""
         echo -e "\e[1;31m[ERROR] Could not detect Windows user profile via cmd.exe.\e[0m"
