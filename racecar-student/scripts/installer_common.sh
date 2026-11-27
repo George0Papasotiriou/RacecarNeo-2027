@@ -282,8 +282,8 @@ rc_os_release_field() {
     )
 }
 
-# rc_preflight_linux: Ubuntu 22.04+ (Python 3.9 comes from the deadsnakes PPA, which no longer
-# builds for 20.04). WSL1 is reported (not a stop: see rc_wsl1_message).
+# rc_preflight_linux: Ubuntu 22.04+ (the releases RACECAR Neo supports; 20.04's standard support
+# ended in 2025). WSL1 is reported (not a stop: see rc_wsl1_message).
 rc_preflight_linux() {
     local id ver like codename pretty old=""
     case "$(rc_wsl_version)" in
@@ -305,7 +305,7 @@ rc_preflight_linux() {
                 esac
                 ;;
             *)
-                _rc_yellow "[WARN] ${pretty:-This Linux} is not Ubuntu. setup.sh uses apt and the deadsnakes PPA (Ubuntu only) and may fail; Ubuntu 22.04 or 24.04 is supported."
+                _rc_yellow "[WARN] ${pretty:-This Linux} is not Ubuntu. setup.sh uses apt for system libraries and may fail; Ubuntu 22.04 or 24.04 is supported."
                 return 0
                 ;;
         esac
@@ -314,13 +314,9 @@ rc_preflight_linux() {
         echo "[OK] ${pretty:-Ubuntu ${ver}}"
         return 0
     fi
-    if command -v python3.9 >/dev/null 2>&1; then
-        _rc_yellow "[WARN] ${old} is older than Ubuntu 22.04, which RACECAR Neo supports. python3.9 is already installed, so setup will try to continue."
-        return 0
-    fi
     _rc_red "[STOP] ${old} is too old for RACECAR Neo."
-    echo "       setup.sh installs Python 3.9 from the deadsnakes PPA, which only builds for"
-    echo "       Ubuntu 22.04 and newer, so the install would fail half-way."
+    echo "       RACECAR Neo supports Ubuntu 22.04 and 24.04; older releases no longer get"
+    echo "       updates and are not tested."
     echo "       Alternatives:"
     echo "         - Windows: install Ubuntu 22.04 for WSL (PowerShell: wsl --install -d Ubuntu-22.04)"
     echo "           and run setup.sh there."
@@ -431,28 +427,70 @@ rc_write_wsl1_fallback() {
 }
 
 # ----------------------------------------------------------------------------
-# Python 3.9 on macOS (RC27-02). Homebrew disabled python@3.9 on 2026-10-15, so it can no
-# longer be installed with brew. Order: RACECAR_PYTHON39, an existing python3.9, uv (installed
-# into ~/.local/bin by its official installer), then the python.org universal2 package.
-# RACECAR_PYTHON_PROVIDER=uv|pkg forces one installer (used by CI).
+# Python for racecar-venv, from uv on every platform (Linux, WSL, macOS). uv and the Pythons it
+# installs live in the home folder (~/.local/bin/uv, ~/.local/share/uv/python): no sudo, no
+# deadsnakes PPA, no Homebrew (whose python@3.9 is disabled since 2026-10-15).
+#   RACECAR_PYTHON=X.Y        Python version for a new racecar-venv (same as setup.sh --python X.Y)
+#   RACECAR_PYTHON_BIN=<path> use this interpreter instead of one from uv (it must be version X.Y)
+#   RACECAR_UV=<path>         use this uv
 # ----------------------------------------------------------------------------
+RC_PYTHON_DEFAULT="3.9"
+RC_UV_VERSION="0.13.9"   # installed into ~/.local/bin when no usable uv is found
+RC_UV_MIN="0.5.0"
 
-# _rc_is_python39 <path>: a runnable Python 3.9 that can create a venv with pip.
-_rc_is_python39() {
-    [ -n "$1" ] && [ -x "$1" ] || return 1
-    "$1" -c 'import sys, venv, ensurepip; sys.exit(sys.version_info[:2] != (3, 9))' >/dev/null 2>&1
+# rc_is_python_version <X.Y>: true for a well-formed 3.<minor> version.
+rc_is_python_version() {
+    case "$1" in
+        3.[0-9]|3.[1-9][0-9]) return 0 ;;
+    esac
+    return 1
 }
 
-# rc_find_python39: print an existing Python 3.9 interpreter, or fail.
-rc_find_python39() {
-    local c brew_prefix=""
-    command -v brew >/dev/null 2>&1 && brew_prefix=$(brew --prefix 2>/dev/null)
-    for c in "${RACECAR_PYTHON39:-}" \
-             "$(command -v python3.9 2>/dev/null)" \
-             /Library/Frameworks/Python.framework/Versions/3.9/bin/python3.9 \
-             "${brew_prefix:-/opt/homebrew}/opt/python@3.9/bin/python3.9" \
-             /usr/local/opt/python@3.9/bin/python3.9; do
-        if _rc_is_python39 "$c"; then
+# rc_resolve_python [X.Y]: print the Python version for a new racecar-venv: the argument, else
+# RACECAR_PYTHON, else RC_PYTHON_DEFAULT. Fails, with a message on stderr, for a malformed version.
+rc_resolve_python() {
+    local want="${1:-${RACECAR_PYTHON:-}}"
+    if [ -z "$want" ] || [ "$want" = default ]; then
+        want="$RC_PYTHON_DEFAULT"
+    fi
+    if ! rc_is_python_version "$want"; then
+        echo "'${want}' is not a Python version: use 3.<minor>, for example ${RC_PYTHON_DEFAULT}." >&2
+        return 1
+    fi
+    printf '%s\n' "$want"
+}
+
+# _rc_is_python <path> <X.Y>: a runnable Python X.Y that can create a venv with pip.
+_rc_is_python() {
+    [ -n "$1" ] && [ -x "$1" ] || return 1
+    "$1" -c 'import sys, venv, ensurepip; sys.exit("%d.%d" % sys.version_info[:2] != sys.argv[1])' "$2" >/dev/null 2>&1
+}
+
+# rc_python_version <python>: prints X.Y.
+rc_python_version() {
+    "$1" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null
+}
+
+# rc_venv_python <neo_dir>: prints racecar-venv's interpreter, or fails.
+rc_venv_python() {
+    local p="$1/racecar-venv/bin/python3"
+    [ -x "$p" ] || p="$1/racecar-venv/bin/python"
+    [ -x "$p" ] || return 1
+    printf '%s\n' "$p"
+}
+
+_rc_uv_ok() {
+    local v
+    [ -n "$1" ] && [ -x "$1" ] || return 1
+    v=$("$1" --version 2>/dev/null | awk '{ print $2 }')
+    [ -n "$v" ] && rc_version_ge "$v" "$RC_UV_MIN"
+}
+
+# rc_find_uv: print a usable uv (>= RC_UV_MIN) that is already installed, or fail.
+rc_find_uv() {
+    local c
+    for c in "${RACECAR_UV:-}" "$HOME/.local/bin/uv" "$(command -v uv 2>/dev/null)"; do
+        if _rc_uv_ok "$c"; then
             printf '%s\n' "$c"
             return 0
         fi
@@ -460,62 +498,99 @@ rc_find_python39() {
     return 1
 }
 
-_rc_uv_path() {
-    if command -v uv >/dev/null 2>&1; then
-        command -v uv
-    elif [ -x "$HOME/.local/bin/uv" ]; then
-        echo "$HOME/.local/bin/uv"
+# rc_ensure_uv: print a usable uv, installing uv RC_UV_VERSION into ~/.local/bin with Astral's
+# official installer when there is none. The installer does not edit shell startup files.
+# Progress goes to stderr; only the path goes to stdout.
+rc_ensure_uv() {
+    local uv
+    if uv=$(rc_find_uv); then
+        printf '%s\n' "$uv"
+        return 0
     fi
+    if ! command -v curl >/dev/null 2>&1; then
+        echo "curl is needed to download uv (Ubuntu: sudo apt-get install curl)." >&2
+        return 1
+    fi
+    echo "Installing uv ${RC_UV_VERSION} (Astral's Python installer) into ~/.local/bin..." >&2
+    curl -LsSf "https://astral.sh/uv/${RC_UV_VERSION}/install.sh" \
+        | env UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 INSTALLER_NO_MODIFY_PATH=1 sh >&2
+    if _rc_uv_ok "$HOME/.local/bin/uv"; then
+        printf '%s\n' "$HOME/.local/bin/uv"
+        return 0
+    fi
+    echo "Could not install uv from https://astral.sh/uv/${RC_UV_VERSION}/install.sh." >&2
+    return 1
 }
 
-# rc_provision_python39_mac: print the path of a Python 3.9 interpreter, installing one if
-# needed. Progress goes to stderr; only the path goes to stdout.
-rc_provision_python39_mac() {
-    local provider="${RACECAR_PYTHON_PROVIDER:-auto}" py uv pkg
-    local pkg_url="https://www.python.org/ftp/python/3.9.13/python-3.9.13-macos11.pkg"
-    if [ "$provider" = auto ] && py=$(rc_find_python39); then
-        echo "Using the Python 3.9 already on this Mac: $py" >&2
+# rc_provision_python <X.Y>: print the path of a Python X.Y interpreter, installing it with uv
+# when needed (a no-op when uv already has it). Only uv-managed Pythons are used, so an apt or
+# Homebrew upgrade can never break racecar-venv. Progress goes to stderr.
+rc_provision_python() {
+    local want="$1" uv py
+    if [ -n "${RACECAR_PYTHON_BIN:-}" ]; then
+        if _rc_is_python "$RACECAR_PYTHON_BIN" "$want"; then
+            echo "Using RACECAR_PYTHON_BIN=${RACECAR_PYTHON_BIN}" >&2
+            printf '%s\n' "$RACECAR_PYTHON_BIN"
+            return 0
+        fi
+        echo "RACECAR_PYTHON_BIN=${RACECAR_PYTHON_BIN} is not a working Python ${want}." >&2
+        return 1
+    fi
+    uv=$(rc_ensure_uv) || return 1
+    echo "Installing Python ${want} with uv (into your home folder; no password needed)..." >&2
+    # UV_PYTHON_INSTALL_BIN=0: do not add python3.X commands to ~/.local/bin.
+    UV_PYTHON_PREFERENCE=only-managed UV_PYTHON_INSTALL_BIN=0 "$uv" python install "$want" >&2 || return 1
+    py=$(UV_PYTHON_PREFERENCE=only-managed "$uv" python find "$want" 2>/dev/null)
+    if _rc_is_python "$py" "$want"; then
         printf '%s\n' "$py"
         return 0
     fi
+    echo "uv installed Python ${want}, but it cannot be used (${py:-not found})." >&2
+    return 1
+}
 
-    if [ "$provider" = auto ] || [ "$provider" = uv ]; then
-        uv=$(_rc_uv_path)
-        if [ -z "$uv" ]; then
-            echo "Installing uv (Astral's Python installer) into ~/.local/bin..." >&2
-            curl -LsSf https://astral.sh/uv/install.sh \
-                | env UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 INSTALLER_NO_MODIFY_PATH=1 sh >&2
-            uv=$(_rc_uv_path)
-        fi
-        if [ -n "$uv" ]; then
-            echo "Installing Python 3.9 with uv..." >&2
-            if "$uv" python install 3.9 >&2; then
-                py=$("$uv" python find 3.9 2>/dev/null)
-                if _rc_is_python39 "$py"; then
-                    printf '%s\n' "$py"
-                    return 0
-                fi
-            fi
-        fi
-        [ "$provider" = uv ] && { echo "uv could not provide Python 3.9." >&2; return 1; }
-        echo "uv could not provide Python 3.9; trying the python.org installer instead." >&2
+# rc_install_requirements <neo_dir> <script_dir>: install requirements.txt into racecar-venv,
+# with uv when it is installed (fast), else with the venv's own pip.
+rc_install_requirements() {
+    local neo="$1" sd="$2" py uv
+    py=$(rc_venv_python "$neo") || { echo "racecar-venv not found in ${neo}" >&2; return 1; }
+    if uv=$(rc_find_uv); then
+        "$uv" pip install --python "$py" -r "${sd}/requirements.txt"
+    else
+        "$py" -m pip install -r "${sd}/requirements.txt"
     fi
+}
 
-    # python.org universal2 installer (Intel and Apple Silicon). Needs an administrator password.
-    pkg="${TMPDIR:-/tmp}/racecar-python-3.9.13-macos11.pkg"
-    echo "Downloading Python 3.9.13 from python.org..." >&2
-    curl -fL --retry 3 -o "$pkg" "$pkg_url" >&2 || { rm -f "$pkg"; return 1; }
-    if ! pkgutil --check-signature "$pkg" 2>/dev/null | grep -q "Python Software Foundation"; then
-        echo "The downloaded package is not signed by the Python Software Foundation; not installing it." >&2
-        rm -f "$pkg"
-        return 1
+# ----------------------------------------------------------------------------
+# System libraries (Ubuntu / WSL). OpenCV needs libsm6/libxext6, ffmpeg is used for videos, and
+# curl downloads uv. Only missing packages are installed, so a re-run needs no sudo.
+# ----------------------------------------------------------------------------
+RC_APT_PACKAGES="curl ca-certificates ffmpeg libsm6 libxext6"
+
+# rc_apt_missing: print the missing packages of RC_APT_PACKAGES (space separated).
+rc_apt_missing() {
+    local p missing=""
+    command -v dpkg-query >/dev/null 2>&1 || return 0
+    for p in $RC_APT_PACKAGES; do
+        dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q 'install ok installed' || missing="${missing}${missing:+ }${p}"
+    done
+    printf '%s' "$missing"
+}
+
+# rc_install_system_packages: install the missing ones with apt-get (through sudo unless root).
+rc_install_system_packages() {
+    local missing sudo=""
+    missing=$(rc_apt_missing)
+    if [ -z "$missing" ]; then
+        echo "System packages already installed: ${RC_APT_PACKAGES}"
+        return 0
     fi
-    echo "Installing Python 3.9.13 (you may be asked for your Mac password)..." >&2
-    sudo installer -pkg "$pkg" -target / >&2 || { rm -f "$pkg"; return 1; }
-    rm -f "$pkg"
-    py=/Library/Frameworks/Python.framework/Versions/3.9/bin/python3.9
-    _rc_is_python39 "$py" || return 1
-    printf '%s\n' "$py"
+    [ "$(id -u)" -eq 0 ] || sudo=sudo
+    echo "Installing system packages: ${missing}"
+    # A failing 'apt-get update' (one broken third-party source) must not stop the install.
+    $sudo env DEBIAN_FRONTEND=noninteractive apt-get update -q
+    # shellcheck disable=SC2086  # word splitting of the package list is intended
+    $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -q $missing
 }
 
 # ----------------------------------------------------------------------------

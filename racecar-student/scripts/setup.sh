@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 
+# setup.sh: installs RACECAR Neo (simulator, library, labs, racecar-venv and the racecar tool).
+#
+# Interactive:  bash setup.sh
+# Options:      --python X.Y   Python version for racecar-venv (default 3.9; same as RACECAR_PYTHON=X.Y)
+#               --check        only check this computer (OS version, WSL, free disk space)
+
 # static variables
 SIM_URL="https://github.com/MITRacecarNeo/RacecarNeo-Simulator.git"
 LIB_URL="https://github.com/MITRacecarNeo/racecar-neo-library.git"
@@ -16,6 +22,26 @@ RACECAR_DIR=$(dirname "$SCRIPT_DIR")
 
 # Extract the racecar-neo-installer directory
 NEO_DIR=$(dirname "$RACECAR_DIR")
+
+usage() {
+    sed -n '3,/^$/p' "$SCRIPT_PATH" | sed 's/^# \{0,1\}//'
+}
+
+# ============================================================================
+# Arguments
+# ============================================================================
+CHECK_ONLY=false
+PYTHON_ARG=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --check)     CHECK_ONLY=true ;;
+        --python)    PYTHON_ARG="${2:-}"; shift ;;
+        --python=*)  PYTHON_ARG="${1#*=}" ;;
+        -h|--help)   usage; exit 0 ;;
+        *) echo "setup.sh: unknown argument '$1'"; usage; exit 2 ;;
+    esac
+    shift
+done
 
 # ============================================================================
 # Logging setup
@@ -94,7 +120,7 @@ PREFLIGHT_RC=${PIPESTATUS[0]}
 # racecar-venv (~0.8 GB) and, on Mac/Linux, the simulator (~0.3 GB) go in the installer folder.
 rc_preflight_disk "$NEO_DIR" 2000 "the installer folder" 2>&1 | tee -a "$LOG_FILE"
 [ "${PIPESTATUS[0]}" -eq 0 ] || PREFLIGHT_RC=1
-if [ "${1:-}" = "--check" ]; then
+if $CHECK_ONLY; then
     log_silent "========== SETUP LOG END (--check) =========="
     exit "$PREFLIGHT_RC"
 fi
@@ -104,6 +130,14 @@ if [ "$PREFLIGHT_RC" -ne 0 ]; then
     log_silent "========== SETUP LOG END (ABORTED: preflight) =========="
     exit 1
 fi
+
+# Python version for racecar-venv: --python, else RACECAR_PYTHON, else the default.
+if ! PYTHON_VERSION=$(rc_resolve_python "$PYTHON_ARG" 2>&1); then
+    log "[ERROR] ${PYTHON_VERSION}"
+    log_silent "========== SETUP LOG END (ABORTED: --python) =========="
+    exit 2
+fi
+log_silent "Python version: ${PYTHON_VERSION}"
 
 # Check if setup has already been run
 ALREADY_INSTALLED=false
@@ -320,288 +354,78 @@ mv "${LABS_TMP}/labs" "${RACECAR_DIR}/labs"
 rm -rf "${LABS_TMP}"
 
 log '[4/4] Installing all RACECAR libraries and dependencies...'
-# Install RACECAR libraries and dependencies
-if [ "$PLATFORM" == 'windows' ]; then
-    log_silent "Starting Windows (WSL2) setup..."
-    run_pipe "yes | sudo apt update"
-    run_pipe "yes | sudo apt install -y python-is-python3 python3-pip"
+log_silent "Starting ${PLATFORM} setup..."
 
-    # Single post-PPA apt call — triggers/ldconfig run once instead of three times.
-    run_pipe "yes | sudo add-apt-repository ppa:deadsnakes/ppa"
-    run_pipe "yes | sudo apt update"
-    run_pipe "yes | sudo apt install -y python3.9 python3.9-venv ffmpeg libsm6 libxext6"
-
-    if ! command -v python3.9 &> /dev/null; then
-        log ""
-        echo -e "\e[1;31m[ERROR] Python 3.9 installation failed. Cannot continue setup.\e[0m"
-        log "Check that your Ubuntu version is supported by the deadsnakes PPA."
-        log "See https://launchpad.net/~deadsnakes/+archive/ubuntu/ppa for supported versions."
-        log_silent "========== SETUP LOG END (ABORTED) =========="
-        exit 1
-    fi
-
-    cd "$SCRIPT_DIR"/../.. || exit 1
-    log "Creating Python 3.9 virtual environment..."
-    run_cmd python3.9 -m venv racecar-venv
-
-    # Activate venv, upgrade pip, and install requirements
-    if [ -f "${NEO_DIR}/racecar-venv/bin/activate" ]; then
-        log "Installing Python dependencies..."
-        source "${NEO_DIR}/racecar-venv/bin/activate"
-        run_cmd pip install --upgrade pip
-        run_cmd pip install -r "${SCRIPT_DIR}/requirements.txt"
-    else
-        log ""
-        echo -e "\e[1;31m[ERROR] Virtual environment creation failed. Cannot continue setup.\e[0m"
-        log "Try running: python3.9 -m venv racecar-venv manually to see the error."
-        log_silent "========== SETUP LOG END (ABORTED) =========="
-        exit 1
-    fi
-
-    # LF line endings for the racecar tool. busybox is not in the Ubuntu 24.04 WSL image, and a
-    # missing busybox was logged as a command failure (post-check 9), so use sed.
-    rc_strip_cr "${SCRIPT_DIR}/racecar_tool.sh"
-
-    log_silent "Writing .config file..."
-
-    # DISPLAY intentionally NOT set on WSL2: WSLg auto-injects DISPLAY=:0 before
-    # .bashrc; hardcoding "localhost:42.0" (legacy XLaunch) breaks Qt/cv2.imshow.
-    # (WSL1 has no WSLg: see the fallback below.)
-    # %q quotes the path (spaces etc.): .config is sourced by every new shell.
-    echo "RACECAR_ABSOLUTE_PATH=$(printf '%q' "${RACECAR_DIR}")
-RACECAR_IP=127.0.0.1
-RACECAR_TEAM=student
-RACECAR_CONFIG_LOADED=TRUE" > "${SCRIPT_DIR}/.config"
-
-    # WSL 2 is required (RC27-01). A student who must stay on WSL 1 gets the documented
-    # fallback: RACECAR_SIM_IP=127.0.0.1, and DISPLAY=localhost:42.0 only if an X server answers.
-    if [ "$(rc_wsl_version)" = 1 ]; then
-        rc_wsl1_message 2>&1 | tee -a "$LOG_FILE"
-        rc_write_wsl1_fallback "${SCRIPT_DIR}/.config" 2>&1 | tee -a "$LOG_FILE"
-    fi
-
-    log_silent "Writing .local_bashrc.sh..."
-
-    # Write the local bashrc file that sources all racecar-related config
-    cat > "${SCRIPT_DIR}/.local_bashrc.sh" << BASHEOF
-# RACECAR Neo environment — auto-generated by setup.sh
-# Do not edit manually; re-run setup.sh to regenerate.
-
-# Activate the racecar virtual environment
-if [ -f "${NEO_DIR}/racecar-venv/bin/activate" ]; then
-    source "${NEO_DIR}/racecar-venv/bin/activate"
-fi
-
-# Load racecar configuration
-if [ -f "${SCRIPT_DIR}/.config" ]; then
-    . "${SCRIPT_DIR}/.config"
-fi
-
-# Load the racecar tool and aliases
-if [ -f "${SCRIPT_DIR}/racecar_tool.sh" ]; then
-    . "${SCRIPT_DIR}/racecar_tool.sh"
-fi
-BASHEOF
-
-    # Add a single source line to ~/.bashrc (remove any old RACECAR_ALIASES lines first)
-    sed '/# RACECAR_ALIASES$/d' -i ~/.bashrc
-    # Remove any old venv activate lines from previous setup runs
-    sed "\|source ${NEO_DIR}/racecar-venv/bin/activate|d" -i ~/.bashrc
-    echo "source \"${SCRIPT_DIR}/.local_bashrc.sh\" # RACECAR_ALIASES" >> ~/.bashrc
-
-    log_silent "Shell configuration complete."
-
-    # No Windows Firewall rule is needed: 'racecar sim' runs the sim relay
-    # (scripts/sim_relay), which keeps all simulator traffic on localhost on both sides.
-
-elif [ "$PLATFORM" == 'linux' ]; then
-    log_silent "Starting Linux setup..."
-    run_pipe "yes | sudo apt update"
-    run_pipe "yes | sudo apt install -y python-is-python3 python3-pip"
-
-    # Single post-PPA apt call — triggers/ldconfig run once instead of three times.
-    run_pipe "yes | sudo add-apt-repository ppa:deadsnakes/ppa"
-    run_pipe "yes | sudo apt update"
-    run_pipe "yes | sudo apt install -y python3.9 python3.9-venv ffmpeg libsm6 libxext6"
-
-    if ! command -v python3.9 &> /dev/null; then
-        log ""
-        echo -e "\e[1;31m[ERROR] Python 3.9 installation failed. Cannot continue setup.\e[0m"
-        log "Check that your Ubuntu version is supported by the deadsnakes PPA."
-        log "See https://launchpad.net/~deadsnakes/+archive/ubuntu/ppa for supported versions."
-        log_silent "========== SETUP LOG END (ABORTED) =========="
-        exit 1
-    fi
-
-    cd "$SCRIPT_DIR"/../.. || exit 1
-    log "Creating Python 3.9 virtual environment..."
-    run_cmd python3.9 -m venv racecar-venv
-
-    # Activate venv, upgrade pip, and install requirements
-    if [ -f "${NEO_DIR}/racecar-venv/bin/activate" ]; then
-        log "Installing Python dependencies..."
-        source "${NEO_DIR}/racecar-venv/bin/activate"
-        run_cmd pip install --upgrade pip
-        run_cmd pip install -r "${SCRIPT_DIR}/requirements.txt"
-    else
-        log ""
-        echo -e "\e[1;31m[ERROR] Virtual environment creation failed. Cannot continue setup.\e[0m"
-        log "Try running: python3.9 -m venv racecar-venv manually to see the error."
-        log_silent "========== SETUP LOG END (ABORTED) =========="
-        exit 1
-    fi
-
-    # LF line endings for the racecar tool. busybox is not in the Ubuntu 24.04 WSL image, and a
-    # missing busybox was logged as a command failure (post-check 9), so use sed.
-    rc_strip_cr "${SCRIPT_DIR}/racecar_tool.sh"
-
-    log_silent "Writing .config file..."
-
-    # UDP buffer tuning lives in _racecar_tune_udp (lazy, called from 'racecar sim').
-    # %q quotes the path (spaces etc.): .config is sourced by every new shell.
-    echo "RACECAR_ABSOLUTE_PATH=$(printf '%q' "${RACECAR_DIR}")
-RACECAR_IP=127.0.0.1
-RACECAR_TEAM=student
-RACECAR_CONFIG_LOADED=TRUE" > "${SCRIPT_DIR}/.config"
-
-    log_silent "Writing .local_bashrc.sh..."
-
-    # Write the local bashrc file that sources all racecar-related config
-    cat > "${SCRIPT_DIR}/.local_bashrc.sh" << BASHEOF
-# RACECAR Neo environment — auto-generated by setup.sh
-# Do not edit manually; re-run setup.sh to regenerate.
-
-# Activate the racecar virtual environment
-if [ -f "${NEO_DIR}/racecar-venv/bin/activate" ]; then
-    source "${NEO_DIR}/racecar-venv/bin/activate"
-fi
-
-# Load racecar configuration
-if [ -f "${SCRIPT_DIR}/.config" ]; then
-    . "${SCRIPT_DIR}/.config"
-fi
-
-# Load the racecar tool and aliases
-if [ -f "${SCRIPT_DIR}/racecar_tool.sh" ]; then
-    . "${SCRIPT_DIR}/racecar_tool.sh"
-fi
-BASHEOF
-
-    # Add a single source line to ~/.bashrc (remove any old RACECAR_ALIASES lines first)
-    sed '/# RACECAR_ALIASES$/d' -i ~/.bashrc
-    sed "\|source ${NEO_DIR}/racecar-venv/bin/activate|d" -i ~/.bashrc
-    echo "source \"${SCRIPT_DIR}/.local_bashrc.sh\" # RACECAR_ALIASES" >> ~/.bashrc
-
-    log_silent "Shell configuration complete."
-
-elif [ "$PLATFORM" == 'mac' ]; then
-    log_silent "Starting Mac setup..."
+# System libraries: apt on Ubuntu/WSL (only the missing ones), the Command Line Tools on a Mac.
+# Python itself never needs sudo: it comes from uv (see below).
+if [ "$PLATFORM" == 'mac' ]; then
     # Skip if CLT is present — xcode-select --install exits non-zero otherwise.
     if xcode-select -p >/dev/null 2>&1; then
         log_silent "Xcode Command Line Tools already installed; skipping."
     else
         run_cmd xcode-select --install
     fi
+elif [ "$(uname -s)" = Linux ]; then
+    run_cmd rc_install_system_packages
+fi
 
-    # Homebrew: install it only if it is missing, then load it into THIS shell. On Apple Silicon
-    # /opt/homebrew/bin is not on PATH until brew shellenv runs, so later brew calls in the same
-    # run would fail with "command not found".
-    if ! command -v brew >/dev/null 2>&1 && [ ! -x /opt/homebrew/bin/brew ] && [ ! -x /usr/local/bin/brew ]; then
-        run_cmd /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-    fi
-    BREW_BIN=""
-    for b in /opt/homebrew/bin/brew /usr/local/bin/brew "$(command -v brew 2>/dev/null)"; do
-        if [ -n "$b" ] && [ -x "$b" ]; then BREW_BIN="$b"; break; fi
-    done
-    if [ -n "$BREW_BIN" ]; then
-        eval "$("$BREW_BIN" shellenv)"
-        BREW_LINE="eval \"\$(${BREW_BIN} shellenv)\""
-        for f in ~/.zprofile ~/.bash_profile; do
-            grep -qxF "$BREW_LINE" "$f" 2>/dev/null || echo "$BREW_LINE" >> "$f"
-        done
-        run_cmd brew install python3
-    else
-        log "Homebrew is not available; continuing without it (it is not needed for racecar-venv)."
-    fi
+# Python for racecar-venv: uv installs it into the home folder (RC27-70). --python X.Y or
+# RACECAR_PYTHON=X.Y picks the version.
+log "Finding or installing Python ${PYTHON_VERSION} (uv)..."
+PYTHON_BIN=$(rc_provision_python "$PYTHON_VERSION" 2> >(tee -a "$LOG_FILE" >&2))
+if [ -z "$PYTHON_BIN" ]; then
+    log ""
+    printf '\033[1;31m[ERROR] Python %s could not be installed. Cannot continue setup.\033[0m\n' "$PYTHON_VERSION"
+    log "Check your internet connection and run setup.sh again. The log has the details: $LOG_FILE"
+    log_silent "========== SETUP LOG END (ABORTED) =========="
+    exit 1
+fi
+log "Using Python ${PYTHON_VERSION}: ${PYTHON_BIN}"
 
-    # Python 3.9 for racecar-venv. Homebrew disabled python@3.9 on 2026-10-15, so
-    # 'brew install python@3.9' fails. rc_provision_python39_mac uses an existing python3.9,
-    # else installs one with uv (into your home folder) or from python.org (RC27-02).
-    log "Finding or installing Python 3.9..."
-    PYTHON39=$(rc_provision_python39_mac 2> >(tee -a "$LOG_FILE" >&2))
-    if [ -z "$PYTHON39" ]; then
-        log ""
-        printf '\033[1;31m[ERROR] Python 3.9 installation failed. Cannot continue setup.\033[0m\n'
-        log "Install Python 3.9.13 from https://www.python.org/downloads/release/python-3913/"
-        log "(macOS 64-bit universal2 installer), open a new Terminal, check 'python3.9 --version',"
-        log "then delete the racecar-neo-installer folder, clone it again and re-run setup.sh."
-        log_silent "========== SETUP LOG END (ABORTED) =========="
-        exit 1
-    fi
-    log "Using Python 3.9: ${PYTHON39}"
+cd "$NEO_DIR" || exit 1
+log "Creating the Python ${PYTHON_VERSION} virtual environment (racecar-venv)..."
+run_cmd "$PYTHON_BIN" -m venv racecar-venv
+if [ ! -f "${NEO_DIR}/racecar-venv/bin/activate" ]; then
+    log ""
+    printf '\033[1;31m[ERROR] Virtual environment creation failed. Cannot continue setup.\033[0m\n'
+    log "Try running: ${PYTHON_BIN} -m venv racecar-venv in ${NEO_DIR} to see the error."
+    log_silent "========== SETUP LOG END (ABORTED) =========="
+    exit 1
+fi
+log "Installing Python dependencies..."
+run_cmd rc_install_requirements "$NEO_DIR" "$SCRIPT_DIR"
 
-    cd "$SCRIPT_DIR"/../.. || exit 1
-    log "Creating Python 3.9 virtual environment..."
-    run_cmd "$PYTHON39" -m venv racecar-venv
+# LF line endings for the racecar tool. busybox is not in the Ubuntu 24.04 WSL image, and a
+# missing busybox was logged as a command failure (post-check 9), so use sed.
+rc_strip_cr "${SCRIPT_DIR}/racecar_tool.sh"
 
-    # Activate venv, upgrade pip, and install requirements
-    if [ -f "${NEO_DIR}/racecar-venv/bin/activate" ]; then
-        log "Installing Python dependencies..."
-        source "${NEO_DIR}/racecar-venv/bin/activate"
-        run_cmd pip install --upgrade pip
-        run_cmd pip install -r "${SCRIPT_DIR}/requirements.txt"
-    else
-        log ""
-        echo -e "\e[1;31m[ERROR] Virtual environment creation failed. Cannot continue setup.\e[0m"
-        log "Try running: python3.9 -m venv racecar-venv manually to see the error."
-        log_silent "========== SETUP LOG END (ABORTED) =========="
-        exit 1
-    fi
-
-    log_silent "Writing .config file..."
-
-    # UDP buffer tuning lives in _racecar_tune_udp (lazy, called from 'racecar sim').
-    # %q quotes the path (spaces etc.): .config is sourced by every new shell.
-    echo "RACECAR_ABSOLUTE_PATH=$(printf '%q' "${RACECAR_DIR}")
+log_silent "Writing .config file..."
+# DISPLAY intentionally NOT set on WSL2: WSLg auto-injects DISPLAY=:0 before .bashrc; hardcoding
+# "localhost:42.0" (legacy XLaunch) breaks Qt/cv2.imshow. UDP buffer tuning lives in
+# _racecar_tune_udp (lazy, called from 'racecar sim').
+# %q quotes the path (spaces etc.): .config is sourced by every new shell.
+echo "RACECAR_ABSOLUTE_PATH=$(printf '%q' "${RACECAR_DIR}")
 RACECAR_IP=127.0.0.1
 RACECAR_TEAM=student
 RACECAR_CONFIG_LOADED=TRUE" > "${SCRIPT_DIR}/.config"
 
-    log_silent "Writing .local_bashrc.sh..."
-
-    # Write the local bashrc file that sources all racecar-related config
-    cat > "${SCRIPT_DIR}/.local_bashrc.sh" << BASHEOF
-# RACECAR Neo environment — auto-generated by setup.sh
-# Do not edit manually; re-run setup.sh to regenerate.
-
-# Activate the racecar virtual environment
-if [ -f "${NEO_DIR}/racecar-venv/bin/activate" ]; then
-    source "${NEO_DIR}/racecar-venv/bin/activate"
+# WSL 2 is required (RC27-01). A student who must stay on WSL 1 gets the documented
+# fallback: RACECAR_SIM_IP=127.0.0.1, and DISPLAY=localhost:42.0 only if an X server answers.
+if [ "$PLATFORM" == 'windows' ] && [ "$(rc_wsl_version)" = 1 ]; then
+    rc_wsl1_message 2>&1 | tee -a "$LOG_FILE"
+    rc_write_wsl1_fallback "${SCRIPT_DIR}/.config" 2>&1 | tee -a "$LOG_FILE"
 fi
+# No Windows Firewall rule is needed: 'racecar sim' runs the sim relay (scripts/sim_relay), which
+# keeps all simulator traffic on localhost on both sides.
 
-# Load racecar configuration
-if [ -f "${SCRIPT_DIR}/.config" ]; then
-    . "${SCRIPT_DIR}/.config"
+log_silent "Writing .local_bashrc.sh..."
+rc_write_local_bashrc "$NEO_DIR" "$SCRIPT_DIR"
+# One source line in ~/.bashrc (and ~/.zshrc on a Mac); older RACECAR lines are removed first.
+rc_wire_rc_file ~/.bashrc "$NEO_DIR" "$SCRIPT_DIR"
+if [ "$PLATFORM" == 'mac' ]; then
+    rc_wire_rc_file ~/.zshrc "$NEO_DIR" "$SCRIPT_DIR"
 fi
-
-# Load the racecar tool and aliases
-if [ -f "${SCRIPT_DIR}/racecar_tool.sh" ]; then
-    . "${SCRIPT_DIR}/racecar_tool.sh"
-fi
-BASHEOF
-
-    # Add a single source line to ~/.bashrc and ~/.zshrc
-    # Remove any old RACECAR_ALIASES lines and venv lines first
-    sed -i '' '/# RACECAR_ALIASES$/d' ~/.bashrc
-    sed -i '' "\|source ${NEO_DIR}/racecar-venv/bin/activate|d" ~/.bashrc
-    echo "source \"${SCRIPT_DIR}/.local_bashrc.sh\" # RACECAR_ALIASES" >> ~/.bashrc
-
-    sed -i '' '/# RACECAR_ALIASES$/d' ~/.zshrc
-    sed -i '' "\|source ${NEO_DIR}/racecar-venv/bin/activate|d" ~/.zshrc
-    echo "source \"${SCRIPT_DIR}/.local_bashrc.sh\" # RACECAR_ALIASES" >> ~/.zshrc
-
-    log_silent "Shell configuration complete."
-fi
+log_silent "Shell configuration complete."
 
 # ============================================================================
 # Wire library/ onto the venv's sys.path via a .pth file.

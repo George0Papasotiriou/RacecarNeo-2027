@@ -104,7 +104,27 @@ make_stubs() {
         'fi' > "$SB/bin/tasklist.exe"
     printf '%s\n' '#!/bin/sh' 'echo "sudo $*" >> "$SB/state/sudo_calls"' 'exit 1' > "$SB/bin/sudo"
     printf '%s\n' '#!/bin/sh' 'echo "cmd.exe $*" >> "$SB/state/cmd_calls"' 'exit 1' > "$SB/bin/cmd.exe"
+    # Nothing is downloaded: curl only records its arguments and fails.
+    printf '%s\n' '#!/bin/sh' 'echo "curl $*" >> "$SB/state/curl_calls"' 'exit 22' > "$SB/bin/curl"
+    # Every apt package counts as installed, except those listed in $SB/state/apt_missing.
+    printf '%s\n' '#!/bin/sh' 'for a in "$@"; do p=$a; done' \
+        'grep -qx "$p" "$SB/state/apt_missing" 2>/dev/null && exit 1' \
+        'printf "install ok installed"' > "$SB/bin/dpkg-query"
+    make_fake_uv "$SB/bin/uv"
     chmod +x "$SB/bin/"*
+}
+
+# make_fake_uv <path>: a uv that records its arguments. 'python install/find X.Y' succeed when
+# this machine has pythonX.Y (find prints it); 'pip install' does nothing (no index offline).
+make_fake_uv() {
+    printf '%s\n' '#!/bin/sh' 'echo "uv $*" >> "$SB/state/uv_calls"' 'for a in "$@"; do last=$a; done' \
+        'case "$1 ${2:-}" in' \
+        '  "--version "*) echo "uv 0.13.9 (fake)" ;;' \
+        '  "python install"|"python find")' \
+        '    p=$(command -v "python$last") || { echo "error: No download found for Python $last" >&2; exit 2; }' \
+        '    [ "$2" = find ] && echo "$p" ;;' \
+        'esac' 'exit 0' > "$1"
+    chmod +x "$1"
 }
 
 # make_install [legacy]: an existing student install with sim v2.9.0, library protocol 1,
