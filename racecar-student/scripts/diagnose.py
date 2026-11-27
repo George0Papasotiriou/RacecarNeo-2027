@@ -2,16 +2,21 @@
 """
 RACECAR Neo Connection Diagnostics
 
-Tests the networking path between WSL2/Linux and the RacecarNeo Simulator.
-Run this script to debug connectivity issues before launching the simulator.
+Tests the networking path between WSL2/Linux and the RacecarNeo Simulator, and checks the
+installation (racecar-venv, library wiring, Python packages, relay files, shell setup).
+Run this script to debug problems before launching the simulator.
 
 Usage:
-    python3 diagnose.py
+    racecar doctor [--fix]          (or: python3 diagnose.py [--fix])
+    --fix  repairs safe, common problems: library wiring, Windows (CRLF) line endings, missing
+           Python packages, missing relay files. Other problems are printed with what to do.
 """
 
+import argparse
+import os
+import re
 import socket
 import subprocess
-import os
 import sys
 
 # Test hook: a directory standing in for /proc.
@@ -230,7 +235,245 @@ def check_wsl_adapter():
         return None
 
 
+# ---------------------------------------------------------------------------------------------
+# [7] Installation checks ('racecar doctor'). With --fix, safe and common problems are repaired:
+# the library wiring (racecar_student.pth), Windows line endings in the racecar tool and its
+# config, missing Python packages and missing relay files. Anything riskier stays an instruction.
+# ---------------------------------------------------------------------------------------------
+SCRIPTS = os.path.dirname(os.path.abspath(__file__))
+RACECAR_DIR = os.path.dirname(SCRIPTS)
+NEO_DIR = os.path.dirname(RACECAR_DIR)
+UPDATE = 'bash "%s"' % os.path.join(SCRIPTS, "update.sh")
+SETUP = 'bash "%s"' % os.path.join(SCRIPTS, "setup.sh")
+RELAY_DIR = "racecar-student/scripts/sim_relay"
+RELAY_FILES = ("relay_wsl.py", "relay_win.ps1")
+
+
+def venv_python():
+    for name in ("python3", "python"):
+        path = os.path.join(NEO_DIR, "racecar-venv", "bin", name)
+        if os.access(path, os.X_OK):
+            return path
+    return None
+
+
+def run_quiet(cmd, timeout=900):
+    """(exit code, stdout + stderr) of a command run from /, never raising."""
+    try:
+        r = subprocess.run(
+            cmd,
+            cwd="/",
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+        return r.returncode, (r.stdout + r.stderr).rstrip()  # keep leading spaces (git status)
+    except Exception as e:  # missing program, timeout
+        return 1, str(e)
+
+
+def run_common(function, *args):
+    """Runs a helper from installer_common.sh (the code setup.sh and update.sh use)."""
+    script = '. "$0" && ' + function + ' "$@"'
+    common = os.path.join(SCRIPTS, "installer_common.sh")
+    return run_quiet(["bash", "-c", script, common] + list(args))
+
+
+def requirement_names():
+    names = []
+    try:
+        with open(os.path.join(SCRIPTS, "requirements.txt")) as f:
+            for line in f:
+                m = re.match(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)", line.split("#", 1)[0])
+                if m:
+                    names.append(m.group(1))
+    except OSError:
+        pass
+    return names
+
+
+def missing_requirements(py):
+    names = requirement_names()
+    if not names:
+        return []
+    code = (
+        "import sys\n"
+        "from importlib import metadata\n"
+        "for n in sys.argv[1:]:\n"
+        "    try:\n"
+        "        metadata.version(n)\n"
+        "    except metadata.PackageNotFoundError:\n"
+        "        print(n)\n"
+    )
+    rc, out = run_quiet([py, "-c", code] + names)
+    return out.split() if rc == 0 else names
+
+
+def pth_status(py):
+    """(path of racecar_student.pth or None, whether it points at this library)."""
+    rc, site = run_quiet([py, "-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"])
+    if rc != 0 or not os.path.isdir(site):
+        return None, False
+    pth = os.path.join(site, "racecar_student.pth")
+    try:
+        with open(pth) as f:
+            return pth, f.read().strip() == os.path.join(RACECAR_DIR, "library")
+    except OSError:
+        return pth, False
+
+
+def strip_cr(path):
+    with open(path, "rb") as f:
+        data = f.read()
+    with open(path, "wb") as f:  # rewrite in place: same file, same permissions
+        f.write(data.replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
+
+
+def relay_restorable():
+    """True when git can put the relay files back without touching any other script."""
+    rc, tracked = run_quiet(["git", "-C", NEO_DIR, "ls-files", "--", RELAY_DIR])
+    if rc != 0 or not all(RELAY_DIR + "/" + f in tracked.split() for f in RELAY_FILES):
+        return False
+    rc, status = run_quiet(
+        ["git", "-C", NEO_DIR, "status", "--porcelain", "--", "racecar-student/scripts"]
+    )
+    changed = [l for l in status.splitlines() if l.strip() and not l.startswith("??")]
+    return rc == 0 and all(l[3:].startswith(RELAY_DIR + "/") for l in changed)
+
+
+def shell_wired():
+    found = False
+    for path in ("~/.bashrc", "~/.zshrc"):
+        try:
+            with open(os.path.expanduser(path)) as f:
+                found = found or "# RACECAR_ALIASES" in f.read()
+        except OSError:
+            pass
+    return found and os.path.isfile(os.path.join(SCRIPTS, ".local_bashrc.sh"))
+
+
+def check_install(fix):
+    """Prints [7] and returns the problems still open, each with what to do."""
+    issues = []
+    print(f"[7] Installation ({NEO_DIR}):")
+
+    def ok(text):
+        print("    OK      " + text)
+
+    def fixed(text):
+        print("    FIXED   " + text)
+
+    def problem(text, todo):
+        print("    PROBLEM " + text)
+        issues.append(f"{text}: {todo}")
+
+    # Line endings: bash cannot even load a racecar_tool.sh with CRLF line endings.
+    crlf = []
+    for name in ("racecar_tool.sh", ".config", ".local_bashrc.sh"):
+        try:
+            with open(os.path.join(SCRIPTS, name), "rb") as f:
+                if b"\r" in f.read():
+                    crlf.append(name)
+        except OSError:
+            pass
+    for name in crlf:
+        if fix:
+            strip_cr(os.path.join(SCRIPTS, name))
+            fixed(f"Windows (CRLF) line endings removed from {name}")
+        else:
+            problem(
+                f"{name} has Windows (CRLF) line endings",
+                "run 'racecar doctor --fix' (if the racecar command does not load: "
+                f"python3 {os.path.abspath(__file__)} --fix)",
+            )
+    if not crlf:
+        ok("line endings of racecar_tool.sh, .config and .local_bashrc.sh")
+
+    # Simulator relay files ('racecar sim' on Windows).
+    missing = [f for f in RELAY_FILES if not os.path.isfile(os.path.join(SCRIPTS, "sim_relay", f))]
+    if not missing:
+        ok("simulator relay files")
+    elif fix and relay_restorable() and run_quiet(
+        ["git", "-C", NEO_DIR, "checkout", "--", RELAY_DIR]
+    )[0] == 0:
+        fixed("simulator relay files restored from the installer's git checkout")
+    else:
+        problem(f"simulator relay files missing ({', '.join(missing)})", f"run: {UPDATE} scripts")
+
+    # racecar-venv: missing or broken means reinstalling Python, which is not done here.
+    py = venv_python()
+    rc, version = run_quiet([py, "-c", "import platform; print(platform.python_version())"]) if py else (1, "")
+    if rc != 0:
+        problem(
+            f"racecar-venv is missing or broken ({os.path.join(NEO_DIR, 'racecar-venv')})",
+            f"run: {SETUP} --yes  (it only adds what is missing and never changes your labs)",
+        )
+        return issues
+    ok(f"racecar-venv (Python {version})")
+
+    # Library wiring: racecar_student.pth puts library/ on racecar-venv's sys.path.
+    if not os.path.isdir(os.path.join(RACECAR_DIR, "library")):
+        problem("the RACECAR library folder is missing", f"run: {UPDATE} library")
+    else:
+        pth, good = pth_status(py)
+        if good:
+            ok("library wired into racecar-venv (racecar_student.pth)")
+        elif fix and pth:
+            with open(pth, "w") as f:
+                f.write(os.path.join(RACECAR_DIR, "library") + "\n")
+            fixed(f"library wired into racecar-venv ({pth})")
+        else:
+            problem(
+                "racecar_student.pth is missing or points elsewhere, so 'import racecar_core' fails",
+                "run 'racecar doctor --fix'",
+            )
+
+    # Python packages from requirements.txt.
+    missing = missing_requirements(py)
+    if missing and fix:
+        print("    ...     installing missing Python packages: " + " ".join(missing))
+        rc, out = run_common("rc_install_requirements", NEO_DIR, SCRIPTS)
+        still = missing_requirements(py)
+        if rc == 0 and not still:
+            fixed("Python packages installed: " + " ".join(missing))
+        else:
+            print("\n".join("            " + line for line in out.splitlines()[-5:]))
+        missing = still
+    if missing:
+        problem(
+            "Python packages missing from racecar-venv: " + " ".join(missing),
+            f"run 'racecar doctor --fix' (needs internet), or: {UPDATE} library",
+        )
+    else:
+        ok("Python packages from requirements.txt")
+
+    if not issues:
+        if run_quiet([py, "-c", "import racecar_core, racecar_utils"])[0] == 0:
+            ok("import racecar_core, racecar_utils")
+        else:
+            problem("'import racecar_core, racecar_utils' fails in racecar-venv", f"run: {UPDATE} library")
+
+    # Reported only: shell startup wiring, simulator/library versions.
+    if shell_wired():
+        ok("new terminals load racecar-venv and the racecar tool")
+    else:
+        problem("new terminals do not load the racecar tool", f"run: {UPDATE} scripts")
+    if run_common("rc_version_check", NEO_DIR, RACECAR_DIR)[0] == 0:
+        ok("simulator and library versions match")
+    else:
+        problem(
+            "the simulator and library versions do not match (or are unknown)",
+            f"close RacecarSim, then run: {UPDATE} all",
+        )
+    return issues
+
+
 def main():
+    parser = argparse.ArgumentParser(description="RACECAR Neo diagnostics (racecar doctor).")
+    parser.add_argument("--fix", action="store_true", help="repair safe, common problems")
+    args = parser.parse_args()
+
     print("=== RACECAR Neo Connection Diagnostics ===")
     print()
 
@@ -325,6 +568,9 @@ def main():
                 print(f"    {line}")
     else:
         print("[6] WSL network adapter: N/A (not running in WSL2)")
+
+    # 7. Installation (racecar doctor); --fix repairs the safe problems
+    issues.extend(check_install(args.fix))
 
     # Summary
     print()

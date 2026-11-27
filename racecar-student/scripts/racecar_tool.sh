@@ -330,6 +330,12 @@ racecar() {
       fi
       ;;
 
+    doctor)
+      # Installation and simulator-connection checks; --fix repairs the safe, common problems.
+      shift
+      python3 "$RACECAR_ABSOLUTE_PATH/scripts/diagnose.py" "$@"
+      ;;
+
     test)
       echo "racecar tool set up successfully!"
       echo "  RACECAR_ABSOLUTE_PATH: ${RACECAR_ABSOLUTE_PATH}"
@@ -343,6 +349,8 @@ racecar() {
       echo "Supported commands:"
       echo "  racecar cd                  move to the racecar labs directory on your computer."
       echo "  racecar connect             connects to your car with ssh."
+      echo "  racecar doctor [--fix]      checks the installation and the simulator connection;"
+      echo "                              --fix repairs common problems."
       echo "  racecar help                prints this help message."
       echo "  racecar jupyter             starts a JupyterLab server in the racecar labs directory."
       echo "  racecar remove              removes your team directory from your car."
