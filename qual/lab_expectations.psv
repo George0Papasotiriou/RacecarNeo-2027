@@ -1,0 +1,36 @@
+# What every UNFILLED lab template must do (labs_check.py), per lab repository at its rc1 tag.
+# repo|file|import|start|run
+#   import  ok      = the module imports
+#   start   waiting = with no simulator it starts and waits for RacecarSim
+#   run     pass    = 900 frames against the simulator double, no exception, commands in range
+#   blank           = it stops at one of its own fill-in blanks (`_____`), with the NameError /
+#                     AttributeError that blank causes and nothing else: the documented state of
+#                     a template the student has not filled in yet
+# Templates without blanks (template, demo, grand_prix, test_core, lab_a, lab_i), and lab_d
+# (its blanks only run once an instruction is queued, which the template leaves to the student),
+# must run. lab_b and lab_c reach a blank in update(); lab_e, lab_f and lab_g have blanks in
+# their module-level constants (HSV ranges, MIN_CONTOUR_AREA).
+prereq|template.py|ok|waiting|pass
+prereq|demo.py|ok|waiting|pass
+prereq|grand_prix/grand_prix.py|ok|waiting|pass
+prereq|test_core.py|ok|waiting|pass
+prereq|lab_a/lab_a.py|ok|waiting|pass
+prereq|lab_b/lab_b.py|ok|waiting|blank
+prereq|lab_c/lab_c.py|ok|waiting|blank
+prereq|lab_d/lab_d.py|ok|waiting|pass
+prereq|lab_e/lab_e.py|blank|blank|blank
+prereq|lab_f/lab_f.py|blank|blank|blank
+prereq|lab_g/lab_g.py|blank|blank|blank
+prereq|lab_i/lab_i.py|ok|waiting|pass
+outreach|template.py|ok|waiting|pass
+outreach|demo.py|ok|waiting|pass
+outreach|grand_prix/grand_prix.py|ok|waiting|pass
+outreach|tests/test_core.py|ok|waiting|pass
+outreach|lab_a/lab_a.py|ok|waiting|pass
+outreach|lab_b/lab_b.py|ok|waiting|blank
+outreach|lab_c/lab_c.py|ok|waiting|blank
+outreach|lab_d/lab_d.py|ok|waiting|pass
+outreach|lab_e/lab_e.py|blank|blank|blank
+outreach|lab_f/lab_f.py|blank|blank|blank
+outreach|lab_g/lab_g.py|blank|blank|blank
+outreach|lab_i/lab_i.py|ok|waiting|pass
