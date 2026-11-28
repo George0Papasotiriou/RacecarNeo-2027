@@ -39,13 +39,7 @@ case "$STEP" in
 install)
     if [ "$OS_KIND" = mac ]; then osname="macOS $(sw_vers -productVersion)"; else osname=$(. /etc/os-release; echo "$PRETTY_NAME"); fi
     say "Proposal $P, curriculum $CURR, $osname, $(uname -m)"
-    for f in .bashrc .bash_profile .profile .zshrc .zprofile; do
-        [ -e "$HOME/$f" ] && echo "startup file present: ~/$f"
-    done
-    if [ "$OS_KIND" = linux ] && [ ! -e "$HOME/.profile" ] && [ ! -e "$HOME/.bash_profile" ] && [ -f /etc/skel/.profile ]; then
-        cp /etc/skel/.profile "$HOME/.profile"   # every Ubuntu account starts with this one
-        note "runner account had no ~/.profile: copied /etc/skel/.profile, as a new Ubuntu account has"
-    fi
+    stock_ubuntu_profile
     upstream_rc1
     rm -rf "$NEO"
     cd "$HOME" || exit 1
@@ -99,6 +93,7 @@ labs)
         ln -s "$NEO/racecar-student/library" "$T/$repo/racecar-student/library"
         "$PY" "$QUAL/labs_check.py" --python "$PY" --repo "$repo" --labs "$T/$repo/racecar-student/labs" \
             --expect "$QUAL/lab_expectations.psv" --out "$LOGS/labs-$repo.psv" || st=1
+        [ -f "$LOGS/labs-$repo.psv" ] && note "$repo: $(grep -c "|PASS$" "$LOGS/labs-$repo.psv") of $(($(wc -l < "$LOGS/labs-$repo.psv") - 1)) templates as documented ($(tail -n +2 "$LOGS/labs-$repo.psv" | cut -d"|" -f2,5 | tr '\n' ' '))"
     done
     [ $st -eq 0 ] || fail "a lab template did not behave as documented (see labs-*.psv)"
     ;;
@@ -107,7 +102,9 @@ library)
     "$PY" -m pip install -q pytest || fail "could not install pytest into racecar-venv"
     cd "$SRC/library" || exit 1
     "$PY" -m pytest -rs tests 2>&1 | tee "$LOGS/pytest.out"
-    [ "${PIPESTATUS[0]}" -eq 0 ] || fail "library tests failed:
+    rc=${PIPESTATUS[0]}
+    note "$(cd "$SRC/library" && git describe --tags --exact-match 2>/dev/null || git rev-parse --short HEAD): $(tail_of "$LOGS/pytest.out" 1)"
+    [ "$rc" -eq 0 ] || fail "library tests failed:
 $(tail_of "$LOGS/pytest.out" 25)"
     ;;
 jupyter)

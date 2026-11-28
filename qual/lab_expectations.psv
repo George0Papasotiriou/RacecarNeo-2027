@@ -8,8 +8,11 @@
 #                     a template the student has not filled in yet
 # Templates without blanks (template, demo, grand_prix, test_core, lab_a, lab_i), and lab_d
 # (its blanks only run once an instruction is queued, which the template leaves to the student),
-# must run. lab_b and lab_c reach a blank in update(); lab_e, lab_f and lab_g have blanks in
-# their module-level constants (HSV ranges, MIN_CONTOUR_AREA).
+# must run. lab_b and lab_c reach a blank in update(); lab_f and lab_g have blanks in
+# module-level constants (HSV ranges). lab_e does not compile until its empty TODO block under
+# `if stoplight_color == "_____":` is filled in (IndentationError).
+# outreach tests/test_core.py (a car test tool) opens its own OpenCV window, also with -h: with
+# no display (Linux CI, WSL 1 without an X server) Qt aborts the process (finding, see README).
 prereq|template.py|ok|waiting|pass
 prereq|demo.py|ok|waiting|pass
 prereq|grand_prix/grand_prix.py|ok|waiting|pass
@@ -25,7 +28,7 @@ prereq|lab_i/lab_i.py|ok|waiting|pass
 outreach|template.py|ok|waiting|pass
 outreach|demo.py|ok|waiting|pass
 outreach|grand_prix/grand_prix.py|ok|waiting|pass
-outreach|tests/test_core.py|ok|waiting|pass
+outreach|tests/test_core.py|ok|waiting|pass;linux=error:no-display
 outreach|lab_a/lab_a.py|ok|waiting|pass
 outreach|lab_b/lab_b.py|ok|waiting|blank
 outreach|lab_c/lab_c.py|ok|waiting|blank

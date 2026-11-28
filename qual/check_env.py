@@ -69,5 +69,10 @@ if cv2 is not None and "opencv-python" in want:
 for p in problems:
     print("[FAIL]", p)
     print(f"::error title=environment ({want_py})::{p}")
-print("[ok] environment" if not problems else f"{len(problems)} problem(s)")
+if problems:
+    print(f"{len(problems)} problem(s)")
+else:
+    print("[ok] environment")
+    print(f"::notice title=environment::Python {sys.version.split()[0]} in racecar-venv, "
+          f"numpy {md.version('numpy')}, opencv-python {md.version('opencv-python')}")
 sys.exit(1 if problems else 0)

@@ -63,5 +63,8 @@ for repo in prereq outreach; do
     done < <(find "$T/labs" -name '*.ipynb' -not -path '*/.ipynb_checkpoints/*' | sort)
 done
 echo "notebooks found: $nbs"
-[ -f "$LOGS/notebooks.psv" ] && cat "$LOGS/notebooks.psv"
+if [ -f "$LOGS/notebooks.psv" ]; then
+    cat "$LOGS/notebooks.psv"
+    note "notebooks: $(tail -n +2 "$LOGS/notebooks.psv" | tr '\n' ' ')"
+fi
 exit $st

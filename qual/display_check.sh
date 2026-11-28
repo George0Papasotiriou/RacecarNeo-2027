@@ -16,4 +16,5 @@ export QUAL_DISPLAY_RESULT="$WS/display_result.txt"
 rm -f "$QUAL_DISPLAY_RESULT"
 xvfb-run -a -s "-screen 0 1280x1024x24" "$PY" "$QUAL/run_lab.py" "$QUAL/display_probe.py" --frames 300 --python "$PY" || st=1
 if [ "$(cat "$QUAL_DISPLAY_RESULT" 2>/dev/null)" = PASS ]; then echo "[ok] rc.display window visible"; else echo "[FAIL] rc.display window not visible"; echo "::error title=check::rc.display window not visible"; st=1; fi
+[ $st -eq 0 ] && note "OpenCV $("$PY" -c "import cv2; print(cv2.__version__)"): cv.imshow and rc.display windows visible under xvfb"
 exit $st

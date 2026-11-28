@@ -56,7 +56,7 @@ old)
         +refs/tags/rc1/modern-python/library:refs/tags/rc1/modern-python/library || fail "fetch library history"
     git -C "$SRC/prereq-labs" fetch -q --unshallow origin \
         +refs/tags/rc1/prereq-labs:refs/tags/rc1/prereq-labs || fail "fetch prereq-labs history"
-    rm -rf "$NEO"
+    rm -rf "$NEO"; stock_ubuntu_profile
     if [ "$FROM" = P1 ]; then
         upstream_publish racecar-neo-installer "$SRC/installer" rc1/installer
         upstream_publish racecar-neo-library "$SRC/library" rc1/library

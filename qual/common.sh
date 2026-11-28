@@ -86,12 +86,12 @@ new_shell() {
     local rc=0
     if [ "$OS_KIND" = mac ]; then
         echo "--- zsh -lic (macOS Terminal)"
-        zsh -lic ". '$1'" </dev/null || rc=1
+        zsh -lic ". '$1'" </dev/null || { rc=1; echo "::error title=new shell::in a new login zsh (macOS Terminal)"; }
     else
         echo "--- bash -ic (new terminal window)"
-        bash -ic ". '$1'" </dev/null || rc=1
+        bash -ic ". '$1'" </dev/null || { rc=1; echo "::error title=new shell::in a new interactive bash (terminal window)"; }
         echo "--- bash -lic (login shell, as WSL opens it)"
-        bash -lic ". '$1'" </dev/null || rc=1
+        bash -lic ". '$1'" </dev/null || { rc=1; echo "::error title=new shell::in a new login bash (WSL)"; }
     fi
     return $rc
 }
@@ -108,4 +108,26 @@ menu_answers() {
     [ "$OS_KIND" = linux ] && os=3
     case "${1:-prereq}" in oneshot) cur=1 ;; outreach) cur=2 ;; prereq) cur=3 ;; mites) cur=4 ;; esac
     printf '%s\n%s\n' "$os" "$cur"
+}
+
+# Make the runner's account look like a new Ubuntu account for login shells: Ubuntu gives every
+# user ~/.profile (which reads ~/.bashrc) and no ~/.bash_profile. A ~/.bash_profile left by the
+# runner image would hide ~/.profile from login shells (WSL opens one), which no student has.
+stock_ubuntu_profile() {
+    [ "$OS_KIND" = linux ] || return 0
+    local f
+    for f in .bashrc .bash_profile .bash_login .profile; do
+        [ -e "$HOME/$f" ] && echo "runner account has ~/$f ($(wc -l < "$HOME/$f" | tr -d ' ') lines)"
+    done
+    for f in .bash_profile .bash_login; do
+        if [ -e "$HOME/$f" ] && ! grep -q bashrc "$HOME/$f"; then
+            mv "$HOME/$f" "$HOME/$f.runner-image"
+            note "moved the runner image's ~/$f aside (a new Ubuntu account has none; it hid ~/.profile from login shells)"
+        fi
+    done
+    if [ ! -e "$HOME/.profile" ] && [ -f /etc/skel/.profile ]; then
+        cp /etc/skel/.profile "$HOME/.profile"
+        note "copied /etc/skel/.profile: a new Ubuntu account has it"
+    fi
+    return 0
 }
