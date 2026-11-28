@@ -63,7 +63,9 @@ MIN_CONTOUR_AREA = ___
 
 # TODO Part 1: Determine the HSV color threshold pairs for ORANGE, GREEN, RED, YELLOW, and PURPLE
 # Colors, stored as a pair (hsv_min, hsv_max)
-BLUE = ((90, 50, 50), (120, 255, 255))  # The HSV range for the color blue
+# BLUE starts at saturation 150: RacecarSim's sky is also blue (saturation about 100), and with a lower
+# minimum the sky becomes the largest "blue" contour, so the car always turns right.
+BLUE = ((90, 150, 50), (120, 255, 255))  # The HSV range for the color blue
 GREEN = _____  # The HSV range for the color green
 RED = _____  # The HSV range for the color red
 ORANGE = _____ # The HSV range for the color orange
