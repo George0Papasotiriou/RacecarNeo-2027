@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # installer_common.sh: helpers shared by setup.sh and update.sh.
 #
-# Sourced, never run. Must keep working in bash 3.2 (macOS) and bash 5 (Ubuntu 22.04/24.04).
+# Sourced, never run. Must keep working in bash 3.2 (macOS) and bash 5 (Ubuntu 22.04 and newer).
 # Functions only print and return a status; the calling script decides whether to stop.
 #
 # Test hooks (never needed by students): RACECAR_PROC_DIR replaces /proc.
@@ -354,7 +354,7 @@ rc_preflight_linux() {
                 esac
                 ;;
             *)
-                _rc_yellow "[WARN] ${pretty:-This Linux} is not Ubuntu. setup.sh uses apt for system libraries and may fail; Ubuntu 22.04 or 24.04 is supported."
+                _rc_yellow "[WARN] ${pretty:-This Linux} is not Ubuntu. setup.sh uses apt for system libraries and may fail; Ubuntu 22.04 or newer is supported."
                 return 0
                 ;;
         esac
@@ -364,12 +364,12 @@ rc_preflight_linux() {
         return 0
     fi
     _rc_red "[STOP] ${old} is too old for RACECAR Neo."
-    echo "       RACECAR Neo supports Ubuntu 22.04 and 24.04; older releases no longer get"
+    echo "       RACECAR Neo supports Ubuntu 22.04 and newer; older releases no longer get"
     echo "       updates and are not tested."
     echo "       Alternatives:"
     echo "         - Windows: install Ubuntu 22.04 for WSL (PowerShell: wsl --install -d Ubuntu-22.04)"
     echo "           and run setup.sh there."
-    echo "         - Ubuntu: upgrade to 22.04 or 24.04 (sudo do-release-upgrade), or use a computer"
+    echo "         - Ubuntu: upgrade to 22.04 or newer (sudo do-release-upgrade), or use a computer"
     echo "           that has it."
     echo "         - Ask course staff if neither is possible."
     return 1
@@ -391,7 +391,7 @@ rc_preflight_macos() {
     echo "       RacecarSim v2.9.1 and later need macOS 12 (Monterey) or newer, and the 2026-27"
     echo "       autograders only accept RacecarSim v2.9.4 or later."
     echo "       Alternatives: update macOS (Apple menu > System Settings > Software Update) if your"
-    echo "       Mac supports macOS 12+, or use a Windows 10/11 (WSL 2) or Ubuntu 22.04/24.04"
+    echo "       Mac supports macOS 12+, or use a Windows 10/11 (WSL 2) or Ubuntu 22.04 or newer"
     echo "       computer (a school or library computer works), and contact course staff now,"
     echo "       before the lab deadlines."
     return 1

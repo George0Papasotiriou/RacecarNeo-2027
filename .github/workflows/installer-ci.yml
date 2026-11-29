@@ -1,7 +1,7 @@
 name: installer-ci
 
 # ShellCheck, the hermetic installer tests, the dependency lock files, the PowerShell bootstrap,
-# and a real non-interactive setup on Ubuntu 22.04, Ubuntu 24.04 and macOS 15 (Apple silicon and
+# and a real non-interactive setup on Ubuntu 22.04, 24.04 and 26.04 and macOS 15 (Apple silicon and
 # Intel) with the default (newest tested) Python, run twice to prove the second run changes
 # nothing. Nothing here pushes or publishes.
 
@@ -69,7 +69,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-24.04, macos-15, macos-15-intel]   # macOS: Apple silicon, Intel
+        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04, macos-15, macos-15-intel]   # macOS: Apple silicon, Intel
     runs-on: ${{ matrix.os }}
     env:
       # macOS: skip the ~300 MB simulator download (the Linux jobs download theirs).

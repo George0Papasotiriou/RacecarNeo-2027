@@ -4,13 +4,13 @@ Instructions for RACECAR Neo installation found [here](https://docs.google.com/d
 
 Template repository for native RACECAR installation (Entry Point)
 
-For Windows 10/11 (through WSL 2), macOS 12 (Monterey) or newer, and Linux (Ubuntu 22.04 or 24.04)
+For Windows 10/11 (through WSL 2), macOS 12 (Monterey) or newer, and Linux (Ubuntu 22.04 or newer)
 
 ## Prerequisites
 
 - **Windows:** Windows 10 version 2004 (build 19041) or newer, or Windows 11, with virtualization turned on. `install.ps1` sets up WSL 2 and Ubuntu for you.
 - **macOS:** macOS 12 or newer, with the Xcode Command Line Tools (`xcode-select --install`; they also provide `git`). No Homebrew and no administrator password are needed for Python.
-- **Linux:** Ubuntu 22.04 or 24.04 with `sudo` access (only for a few system libraries: `ffmpeg`, `libsm6`, `libxext6`, `curl`).
+- **Linux:** Ubuntu 22.04 or newer (including 26.04, which a plain `wsl --install` now installs) with `sudo` access (only for a few system libraries: `ffmpeg`, `libsm6`, `libxext6`, `curl`).
 - `git`, to clone this repository (macOS and Linux).
 
 You do **not** need to install Python yourself. `setup.sh` installs [uv](https://docs.astral.sh/uv/) and, with it, Python into your home folder (`~/.local/bin/uv`, `~/.local/share/uv/python`; no `sudo`, no deadsnakes PPA, no Homebrew), then creates a dedicated virtual environment (`racecar-venv`) with the RACECAR Python packages from `racecar-student/scripts/requirements.txt`, at the tested versions in `racecar-student/scripts/constraints/py3.X.txt`.
