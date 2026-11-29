@@ -95,7 +95,7 @@ jobs:
       - name: racecar-venv has the default Python and the course packages
         run: |
           want=$(ls "$HOME/racecar-neo-installer/racecar-student/scripts/constraints" | sed 's/^py//; s/\.txt$//' | sort -t. -k2,2n | tail -n1)
-          "$HOME/racecar-neo-installer/racecar-venv/bin/python3" -c "import sys, numpy, cv2, pandas, matplotlib, scipy, racecar_core, racecar_utils; from scipy.optimize import curve_fit; v='%d.%d' % sys.version_info[:2]; print(sys.version, numpy.__version__, cv2.__version__, scipy.__version__); assert v == '$want', v"
+          "$HOME/racecar-neo-installer/racecar-venv/bin/python3" -c "import sys, numpy, cv2, pandas, matplotlib, scipy, tkinter, racecar_core, racecar_utils; from scipy.optimize import curve_fit; v='%d.%d' % sys.version_info[:2]; print(sys.version, numpy.__version__, cv2.__version__, scipy.__version__, tkinter.TkVersion); assert v == '$want', v"
       - name: racecar test (and racecar doctor) in a new shell
         run: |
           if [ "$RUNNER_OS" = macOS ]; then
