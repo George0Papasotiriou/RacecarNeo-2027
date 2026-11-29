@@ -269,16 +269,80 @@ jobs:
           path: qual-logs/
 
   # ---------------------------------------------------------------------------------------------
-  # PLACEHOLDER, disabled on purpose. It will download the macOS RacecarSim player (built from
-  # rc1/simulator) from a DRAFT release of this repository with the job's token and run a lab
-  # against it headless on macos-15 / macos-15-intel. The player and the draft release do not
-  # exist yet; that work comes last.
+  # The macOS RacecarSim player, built from rc1/simulator, is not on any public release: it sits in
+  # a DRAFT release of this repository (visible only to the owner), which the job downloads with its
+  # own token. The job installs a proposal exactly as journey 1 does, then runs the player headless
+  # and drives it from the installed library with a sensor probe (no lab solution).
   macos-player:
-    name: "macOS player | macos-15 | P1+P2 | headless simulator (placeholder)"
-    if: false
-    runs-on: macos-15
+    name: "macOS player | ${{ matrix.os }} | ${{ matrix.proposal }} | headless simulator"
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+        proposal: [P1, P2]
+        include:
+          - proposal: P1
+            installer: rc3/installer
+            library: rc1/library
+          - proposal: P2
+            installer: rc3/modern-python/installer
+            library: rc1/modern-python/library
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: write   # listing a draft release needs push access; the job only downloads
+    env:
+      PROPOSAL: ${{ matrix.proposal }}
+      CURRICULUM: prereq
+      RACECAR_SKIP_SIM: "1"
     steps:
-      - run: echo "placeholder"
+      - uses: actions/checkout@v5
+        with: { path: harness }
+      - uses: actions/checkout@v5
+        with: { ref: "${{ matrix.installer }}", path: src/installer }
+      - uses: actions/checkout@v5
+        with: { ref: "${{ matrix.library }}", path: src/library }
+      - uses: actions/checkout@v5
+        with: { ref: rc1/prereq-labs, path: src/prereq-labs }
+      - uses: actions/checkout@v5
+        with: { ref: rc1/outreach-labs, path: src/outreach-labs }
+      - id: install
+        name: Fresh install, as the README says
+        run: bash harness/qual/journey1.sh install
+      - id: player
+        name: Download the rc1 macOS player from the draft release
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download rc1-macos-player-test --repo "$GITHUB_REPOSITORY" --pattern 'RacecarSim_v2.9.5-rc1_macOS.zip' --dir player-dl
+          echo "03e1c694093b32bf2b84b08032daa698ad2d252025e03cc7091ed56949815b32  player-dl/RacecarSim_v2.9.5-rc1_macOS.zip" | shasum -a 256 -c
+          mkdir -p player && unzip -q player-dl/RacecarSim_v2.9.5-rc1_macOS.zip -d player
+      - id: drive
+        name: Run the player headless and drive it from the installed library
+        if: ${{ !cancelled() && steps.player.outcome == 'success' }}
+        run: >
+          python3 harness/qual/mac_player.py
+          player/RacecarSim_v2.9.5-rc1_macOS/v2.9.5/Mac/RacecarSim.app
+          "$HOME/racecar-neo-installer/racecar-venv/bin/python3"
+          "$HOME/racecar-neo-installer/racecar-student/library"
+          qual-logs/mac-player
+      - name: Record check results
+        if: always()
+        env:
+          STEPS: ${{ toJSON(steps) }}
+          JOBNAME: "macOS player | ${{ matrix.os }} | ${{ matrix.proposal }} | headless simulator"
+        run: python3 harness/qual/record_steps.py
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: steps-mac-${{ matrix.os }}-${{ matrix.proposal }}
+          path: qual-steps/
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: log-mac-${{ matrix.os }}-${{ matrix.proposal }}
+          path: qual-logs/
 
   # ---------------------------------------------------------------------------------------------
   summary:

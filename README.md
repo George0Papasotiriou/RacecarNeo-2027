@@ -38,7 +38,10 @@ Every job checks out the frozen release-candidate tags of this repository (`rc3/
 - **Repetition**: the fresh install 30 times per proposal on ubuntu-24.04.
 - **Ubuntu 20.04**: in an `ubuntu:20.04` container, `setup.sh` must stop before changing
   anything (and P1 must warn instead when `python3.9` is already installed).
-- **macOS player**: a disabled placeholder (`if: false`) for a later headless simulator run.
+- **macOS player**: the rc1 macOS RacecarSim (from a private draft release of this repository, checked by
+  SHA-256) runs headless on macos-15 and macos-15-intel after a fresh P1 or P2 install. A sensor probe
+  (not a lab solution) connects with `-s`, reads camera, depth, LIDAR and IMU, and drives; `-batchmode`
+  must show a camera image, `-batchmode -nographics` is expected to be black (qual/mac_player.py).
 - **Summary**: a table of every job, OS and proposal in the run's summary page.
 
 Each job uploads its logs (`log-*`) and its step results (`steps-*`) as artifacts.
