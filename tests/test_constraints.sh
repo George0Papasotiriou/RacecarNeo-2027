@@ -59,7 +59,7 @@ test_mac_leaves_the_opencv_pin_to_pip() {
 test_repository_lock_files_cover_every_requirement() {
     local f v names
     names=$(grep -v '^#' "$SCRIPTS_SRC/requirements.txt" | sed 's/[=<>~!].*//' | xargs -n1 | sort -u | xargs)
-    assert_eq "$names" "ipywidgets jupyterlab matplotlib numpy opencv-python pandas" "(names the post-checks read)"
+    assert_eq "$names" "ipywidgets jupyterlab matplotlib numpy opencv-python pandas scipy" "(names the post-checks read)"
     # Every requirement has a version operator before any ';' marker.
     if grep -v '^#' "$SCRIPTS_SRC/requirements.txt" | grep -v '^[[:space:]]*$' | grep -qv '^[A-Za-z0-9._-]* *[=<>~!]'; then
         fail "a requirements.txt line has no version operator"
@@ -77,4 +77,14 @@ test_repository_lock_files_cover_every_requirement() {
     assert_eq "$(rc_resolve_python "$SCRIPTS_SRC")" "$newest"
     if rc_python_is_legacy "$SCRIPTS_SRC" "$newest"; then fail "the default Python must not be legacy"; fi
     rc_python_is_legacy "$SCRIPTS_SRC" 3.9 || fail "3.9 must be legacy (existing installs keep their packages)"
+}
+
+# RC27-103: the course's chapter 5 code imports scipy (scipy.optimize.curve_fit, scipy.integrate.quad).
+test_every_lock_file_pins_scipy_for_the_course_code() {
+    local f
+    for f in "$SCRIPTS_SRC"/constraints/py3.*.txt; do
+        grep -q '^scipy==' "$f" || fail "$(basename "$f") has no scipy"
+    done
+    # Python 3.9 keeps the scipy the course has used since 2023 (fix/mathisi-2027: scipy == 1.10).
+    assert_contains "$SCRIPTS_SRC/constraints/py3.9.txt" "^scipy==1\.10\.0 ; python_full_version < '3\.10'$"
 }

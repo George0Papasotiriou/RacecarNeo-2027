@@ -15,5 +15,9 @@ pandas >= 2.2.2, < 4 ; python_version >= "3.10"
 # Course tools: `racecar jupyter` and the outreach notebooks.
 jupyterlab >= 4.0, < 5
 ipywidgets >= 8.1, < 9
+# Course code: scipy.optimize.curve_fit and scipy.integrate.quad (chapter 5). Python 3.9 keeps the
+# scipy the course has used since 2023; newer Pythons get the newest scipy with wheels for them.
+scipy == 1.10.0 ; python_version < "3.10"
+scipy >= 1.10, < 2 ; python_version >= "3.10"
 #
 # Tested versions for each Python are in constraints/py3.X.txt (bash tools/compile_constraints.sh).

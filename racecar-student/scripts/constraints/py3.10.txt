@@ -107,6 +107,9 @@ rfc3986-validator==0.1.1
 rfc3987-syntax==1.1.0
 rpds-py==0.30.0 ; python_full_version < '3.11'
 rpds-py==2026.9.1 ; python_full_version >= '3.11'
+scipy==1.15.3 ; python_full_version < '3.11'
+scipy==1.17.1 ; python_full_version == '3.11.*'
+scipy==1.18.1 ; python_full_version >= '3.12'
 send2trash==2.2.0
 six==1.17.0
 soupsieve==2.10 ; python_full_version < '3.11.5'
