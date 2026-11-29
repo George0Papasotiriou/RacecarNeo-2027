@@ -17,7 +17,8 @@ import sys
 import time
 from pathlib import Path
 
-app, py, lib, logdir = (Path(a).resolve() for a in sys.argv[1:5])
+app, lib, logdir = (Path(a).resolve() for a in (sys.argv[1], sys.argv[3], sys.argv[4]))
+py = Path(sys.argv[2]).absolute()  # not resolve(): the venv's python3 is a symlink to the base interpreter
 logdir.mkdir(parents=True, exist_ok=True)
 binary = app / "Contents" / "MacOS" / "RacecarSim"
 os.chmod(binary, 0o755)
