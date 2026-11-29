@@ -42,15 +42,15 @@ era() {   # installer commit -> library commit on MIT's main at that date
         *) return 1 ;;
     esac
 }
-tag_installer() { if [ "$1" = P1 ]; then echo rc2/installer; else echo rc2/modern-python/installer; fi; }
+tag_installer() { if [ "$1" = P1 ]; then echo rc3/installer; else echo rc3/modern-python/installer; fi; }
 tag_library() { if [ "$1" = P1 ]; then echo rc1/library; else echo rc1/modern-python/library; fi; }
 
 case "$STEP" in
 old)
     say "full history of the rc1 tags (the old installer commits are their ancestors)"
     git -C "$SRC/installer" fetch -q --unshallow origin \
-        +refs/tags/rc2/installer:refs/tags/rc2/installer \
-        +refs/tags/rc2/modern-python/installer:refs/tags/rc2/modern-python/installer || fail "fetch installer history"
+        +refs/tags/rc3/installer:refs/tags/rc3/installer \
+        +refs/tags/rc3/modern-python/installer:refs/tags/rc3/modern-python/installer || fail "fetch installer history"
     git -C "$SRC/library" fetch -q --unshallow origin \
         +refs/tags/rc1/library:refs/tags/rc1/library \
         +refs/tags/rc1/modern-python/library:refs/tags/rc1/modern-python/library || fail "fetch library history"
@@ -58,7 +58,7 @@ old)
         +refs/tags/rc1/prereq-labs:refs/tags/rc1/prereq-labs || fail "fetch prereq-labs history"
     rm -rf "$NEO"; stock_ubuntu_profile
     if [ "$FROM" = P1 ]; then
-        upstream_publish racecar-neo-installer "$SRC/installer" rc2/installer
+        upstream_publish racecar-neo-installer "$SRC/installer" rc3/installer
         upstream_publish racecar-neo-library "$SRC/library" rc1/library
         upstream_publish racecar-neo-prereq-labs "$SRC/prereq-labs" rc1/prereq-labs
         cd "$HOME" && git clone -q "$GH_ORG/racecar-neo-installer.git" || fail "clone"
