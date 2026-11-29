@@ -68,7 +68,7 @@ rows.sort(key=key)
 word = {"success": "pass", "failure": "FAIL", "skipped": "skipped", "cancelled": "cancelled"}
 L = ["# RACECAR Neo 2027: Round 2 CI qualification", "",
      f"Run {run_id} (attempt {attempt}), commit `{os.environ.get('GITHUB_SHA', '')[:7]}`. "
-     "Every job checked out the rc1/* tags of this repository.", ""]
+     "Every job checked out the release-candidate tags of this repository (rc2 installers, rc1 everything else).", ""]
 
 L += ["## Results (job x OS x proposal)", "",
       "| Journey | OS | Proposal | Detail | Result | Checks passed | Checks failed |",

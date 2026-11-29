@@ -4,14 +4,14 @@ This branch holds only the GitHub Actions harness for Round 2 release qualificat
 RACECAR Neo 2027 release candidates. It is not part of the course software and can be deleted
 after sign-off.
 
-Every job checks out the frozen release-candidate tags of this repository (`rc1/installer`,
-`rc1/library`, `rc1/prereq-labs`, `rc1/outreach-labs`, `rc1/modern-python/installer`,
+Every job checks out the frozen release-candidate tags of this repository (`rc2/installer`,
+`rc1/library`, `rc1/prereq-labs`, `rc1/outreach-labs`, `rc2/modern-python/installer`,
 `rc1/modern-python/library`). Nothing is built from a branch tip.
 
 | Proposal | Installer | Library | Labs | Python |
 |---|---|---|---|---|
-| P1 | `rc1/installer` | `rc1/library` | `rc1/prereq-labs`, `rc1/outreach-labs` | 3.9 |
-| P2 | `rc1/modern-python/installer` | `rc1/modern-python/library` | same | 3.15 |
+| P1 | `rc2/installer` | `rc1/library` | `rc1/prereq-labs`, `rc1/outreach-labs` | 3.9 |
+| P2 | `rc2/modern-python/installer` | `rc1/modern-python/library` | same | 3.15 |
 
 ## What runs (`.github/workflows/qualification.yml`)
 
@@ -52,7 +52,7 @@ rc1 commits. The simulator is downloaded from MIT as students get it (Linux; mac
 download).
 
 For an upgrade, the old install is recreated with the old installer's own `setup.sh`, taken from
-the history of `rc1/installer`, with the library and labs as they were on MIT's main at that
+the history of `rc2/installer`, with the library and labs as they were on MIT's main at that
 installer's date. Only what no longer works today or would change the runner itself is replaced
 while the old `setup.sh` runs: the old simulator download (a small placeholder folder), `sudo apt
 upgrade` (skipped), and on macOS a Python 3.9 put on `PATH` first, because Homebrew disabled
