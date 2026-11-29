@@ -318,6 +318,14 @@ jobs:
           gh release download rc1-macos-player-test --repo "$GITHUB_REPOSITORY" --pattern 'RacecarSim_v2.9.5-rc1_macOS.zip' --dir player-dl
           echo "03e1c694093b32bf2b84b08032daa698ad2d252025e03cc7091ed56949815b32  player-dl/RacecarSim_v2.9.5-rc1_macOS.zip" | shasum -a 256 -c
           mkdir -p player && unzip -q player-dl/RacecarSim_v2.9.5-rc1_macOS.zip -d player
+      - id: mitbuild
+        name: "Diagnostic: MIT's current macOS build, cloned as setup.sh does"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          git clone --depth 1 -b mac https://github.com/MITRacecarNeo/RacecarNeo-Simulator.git mit-sim
+          app=$(find "$PWD/mit-sim" -maxdepth 3 -name '*.app' -type d | head -n1)
+          echo "MIT build: $app"; [ -n "$app" ] && echo "MIT_APP=$app" >> "$GITHUB_ENV"
       - id: drive
         name: Run the player headless and drive it from the installed library
         if: ${{ !cancelled() && steps.player.outcome == 'success' }}

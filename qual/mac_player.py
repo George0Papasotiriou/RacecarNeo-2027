@@ -20,8 +20,6 @@ from pathlib import Path
 app, lib, logdir = (Path(a).resolve() for a in (sys.argv[1], sys.argv[3], sys.argv[4]))
 py = Path(sys.argv[2]).absolute()  # not resolve(): the venv's python3 is a symlink to the base interpreter
 logdir.mkdir(parents=True, exist_ok=True)
-binary = app / "Contents" / "MacOS" / "RacecarSim"
-os.chmod(binary, 0o755)
 
 
 def sh(*cmd):
@@ -29,21 +27,32 @@ def sh(*cmd):
     return ("$ " + " ".join(cmd) + "\n" + cp.stdout + cp.stderr).rstrip()
 
 
-# The player is cross-built on Windows, so it carries no code signature. Apple silicon refuses to run
-# unsigned arm64 code, so the job signs it ad hoc (as `codesign -s -` does on any Mac) and says so.
-# Official builds must be signed (and notarised) on a Mac by the release pipeline.
-print(sh("file", str(binary)))
-print(sh("codesign", "-dv", str(app)))
-print(sh("xattr", "-cr", str(app)))
-print(sh("codesign", "--force", "--deep", "-s", "-", str(app)))
-print(sh("codesign", "-dv", str(app)), flush=True)
+def prepare(a):
+    b = a / "Contents" / "MacOS" / "RacecarSim"
+    os.chmod(b, 0o755)
+    for line in (sh("file", str(b)), sh("codesign", "-dv", str(a)), sh("xattr", "-cr", str(a))):
+        print(line)
+    return b
+
+
 probe = Path(__file__).resolve().parent / "mac_probe.py"
 LEVEL = "lab-i-wall-follower"
+binary = prepare(app)
 
-MODES = [("batchmode", ["-batchmode"]), ("nographics", ["-batchmode", "-nographics"])]
+# Variants. The two "rc1" modes are the verdict. The others only explain a failure: MIT's current
+# macOS build (cloned from its "mac" branch as setup.sh does), and rc1 again after raising macOS's
+# UDP datagram limit (net.inet.udp.maxdgram, 9216 bytes by default) to the 64 KB Windows and
+# Linux allow, because the simulator sends each camera image in 32 packets of 28,800 bytes.
+MODES = [("batchmode", binary, ["-batchmode"], True), ("nographics", binary, ["-batchmode", "-nographics"], True)]
+if os.environ.get("MIT_APP"):
+    MODES.append(("mit-mac-build", prepare(Path(os.environ["MIT_APP"]).resolve()), ["-batchmode"], False))
+MODES.append(("rc1-maxdgram-65535", binary, ["-batchmode"], False))
 rows, ok_all = [], True
 
-for name, flags in MODES:
+for name, binary, flags, verdict in MODES:
+    if name == "rc1-maxdgram-65535":
+        print(sh("sysctl", "net.inet.udp.maxdgram"))
+        print(sh("sudo", "sysctl", "-w", "net.inet.udp.maxdgram=65535"), flush=True)
     plog = logdir / f"player-{name}.log"
     cmd = [str(binary), *flags, "-racecarsim-autostart", "-racecarsim-level", LEVEL,
            "-racecarsim-mode", "exploration", "-logFile", str(plog)]
@@ -80,13 +89,14 @@ for name, flags in MODES:
             "driving changes LIDAR": res["drive_changed_lidar"],
         })
         camera = res["color_std"] is not None and res["color_std"] > 1.0
-        if name == "batchmode":
-            checks["camera shows an image"] = camera
-        else:
+        if "nographics" in name:
             checks["camera black (expected)"] = not camera
+        else:
+            checks["camera shows an image"] = camera
     passed = all(checks.values())
-    ok_all &= passed
-    rows.append((name, passed, checks, res, round(time.time() - t0)))
+    if verdict:
+        ok_all &= passed
+    rows.append((name if verdict else name + " (diagnostic)", passed, checks, res, round(time.time() - t0)))
     print(json.dumps({"mode": name, "passed": passed, "checks": checks, "probe": res}, indent=1), flush=True)
     print("--- probe output tail ---\n" + "\n".join(out.splitlines()[-10:]))
     pout.close()
