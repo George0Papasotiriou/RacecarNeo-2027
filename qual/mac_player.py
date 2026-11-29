@@ -17,10 +17,25 @@ import sys
 import time
 from pathlib import Path
 
-app, py, lib, logdir = (Path(a) for a in sys.argv[1:5])
+app, py, lib, logdir = (Path(a).resolve() for a in sys.argv[1:5])
 logdir.mkdir(parents=True, exist_ok=True)
 binary = app / "Contents" / "MacOS" / "RacecarSim"
 os.chmod(binary, 0o755)
+
+
+def sh(*cmd):
+    cp = subprocess.run(list(cmd), capture_output=True, text=True)
+    return ("$ " + " ".join(cmd) + "\n" + cp.stdout + cp.stderr).rstrip()
+
+
+# The player is cross-built on Windows, so it carries no code signature. Apple silicon refuses to run
+# unsigned arm64 code, so the job signs it ad hoc (as `codesign -s -` does on any Mac) and says so.
+# Official builds must be signed (and notarised) on a Mac by the release pipeline.
+print(sh("file", str(binary)))
+print(sh("codesign", "-dv", str(app)))
+print(sh("xattr", "-cr", str(app)))
+print(sh("codesign", "--force", "--deep", "-s", "-", str(app)))
+print(sh("codesign", "-dv", str(app)), flush=True)
 probe = Path(__file__).resolve().parent / "mac_probe.py"
 LEVEL = "lab-i-wall-follower"
 
@@ -33,13 +48,15 @@ for name, flags in MODES:
            "-racecarsim-mode", "exploration", "-logFile", str(plog)]
     print(f"\n=== {name}: {' '.join(cmd)}", flush=True)
     t0 = time.time()
-    player = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    pout = open(logdir / f"player-{name}.stdout", "w")
+    player = subprocess.Popen(cmd, stdout=pout, stderr=subprocess.STDOUT)
     time.sleep(20)  # let Unity load the level before the program connects
     alive = player.poll() is None
     out, res = "", None
     if alive:
         try:
-            cp = subprocess.run([str(py), str(probe), str(lib), "-s"], capture_output=True, text=True, timeout=240)
+            cp = subprocess.run([str(py), str(probe), str(lib), "-s"], capture_output=True, text=True, timeout=240,
+                                env={**os.environ, "PYTHONUNBUFFERED": "1"})
             out = cp.stdout + cp.stderr
         except subprocess.TimeoutExpired as e:
             out = (e.stdout or b"").decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
@@ -70,8 +87,19 @@ for name, flags in MODES:
     ok_all &= passed
     rows.append((name, passed, checks, res, round(time.time() - t0)))
     print(json.dumps({"mode": name, "passed": passed, "checks": checks, "probe": res}, indent=1), flush=True)
-    if plog.exists():
-        print("--- player log tail ---\n" + "\n".join(plog.read_text(errors="replace").splitlines()[-15:]))
+    print("--- probe output tail ---\n" + "\n".join(out.splitlines()[-10:]))
+    pout.close()
+    for f in (plog, logdir / f"player-{name}.stdout"):
+        if f.exists():
+            print(f"--- {f.name} tail ---\n" + "\n".join(f.read_text(errors="replace").splitlines()[-25:]))
+        else:
+            print(f"--- {f.name}: not written ---")
+    if not res:
+        logs = Path.home() / "Library" / "Logs"
+        found = sorted(list(logs.rglob("Player.log")) + list((logs / "DiagnosticReports").glob("RacecarSim*")))
+        for f in found[-3:]:
+            print(f"--- {f} tail ---\n" + "\n".join(f.read_text(errors="replace").splitlines()[-40:]))
+    sys.stdout.flush()
 
 md = ["### macOS player (rc1), driven by the installed library", "",
       "| Mode | Result | Checks | Camera mean / std | LIDAR min (cm) | Updates | Wall s |", "|---|---|---|---|---|---|---|"]
