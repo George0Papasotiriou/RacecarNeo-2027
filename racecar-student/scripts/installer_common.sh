@@ -671,9 +671,44 @@ rc_ensure_uv() {
     return 1
 }
 
-# rc_provision_python <X.Y>: print the path of a Python X.Y interpreter, installing it with uv
-# when needed (a no-op when uv already has it). Only uv-managed Pythons are used, so an apt or
-# Homebrew upgrade can never break racecar-venv. Progress goes to stderr.
+# rc_system_python <X.Y>: print the operating system's own Python X.Y when it can serve racecar-venv:
+# Ubuntu/Debian ship it as /usr/bin/pythonX.Y (Ubuntu 24.04: python3.12), and the pythonX.Y-venv
+# and pythonX.Y-tk packages (venv/pip and tkinter) are installed with apt when missing. The OS then
+# keeps the interpreter patched with its security updates, and an apt upgrade never changes X.Y.
+# Fails (prints nothing) when the OS has no Python X.Y, when apt cannot add the two packages, or
+# when RACECAR_PYTHON_SOURCE=uv; the caller then uses uv. Progress goes to stderr.
+rc_system_python() {
+    local want="$1" dir="${RC_SYSTEM_PYTHON_DIR:-/usr/bin}" py p missing="" sudo=""
+    [ "${RACECAR_PYTHON_SOURCE:-auto}" = uv ] && return 1
+    [ "$(uname -s 2>/dev/null)" = Linux ] || return 1
+    command -v dpkg-query >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1 || return 1
+    py="$dir/python$want"
+    [ -x "$py" ] || return 1
+    for p in "python${want}-venv" "python${want}-tk"; do
+        dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q 'install ok installed' || missing="${missing}${missing:+ }${p}"
+    done
+    if [ -n "$missing" ]; then
+        [ "$(id -u)" -eq 0 ] || sudo=sudo
+        echo "Installing ${missing} for the system Python ${want} (with apt)..." >&2
+        # shellcheck disable=SC2086  # word splitting of the package list is intended
+        if ! $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -q $missing >&2; then
+            echo "Could not install ${missing}; using a Python ${want} from uv instead." >&2
+            return 1
+        fi
+    fi
+    if _rc_is_python "$py" "$want" && "$py" -c 'import tkinter' >/dev/null 2>&1; then
+        echo "Using the system Python ${want} (${py}); Ubuntu's updates keep it patched." >&2
+        printf '%s\n' "$py"
+        return 0
+    fi
+    echo "The system Python ${want} cannot create a venv with tkinter; using one from uv instead." >&2
+    return 1
+}
+
+# rc_provision_python <X.Y>: print the path of a Python X.Y interpreter: RACECAR_PYTHON_BIN, else
+# the system one where the OS ships X.Y (rc_system_python: Ubuntu 24.04 and 3.12), else one installed
+# with uv (a no-op when uv already has it; uv-managed Pythons are never changed by apt or Homebrew).
+# Progress goes to stderr.
 rc_provision_python() {
     local want="$1" uv py
     if [ -n "${RACECAR_PYTHON_BIN:-}" ]; then
@@ -684,6 +719,10 @@ rc_provision_python() {
         fi
         echo "RACECAR_PYTHON_BIN=${RACECAR_PYTHON_BIN} is not a working Python ${want}." >&2
         return 1
+    fi
+    if py=$(rc_system_python "$want"); then
+        printf '%s\n' "$py"
+        return 0
     fi
     uv=$(rc_ensure_uv) || return 1
     echo "Installing Python ${want} with uv (into your home folder; no password needed)..." >&2

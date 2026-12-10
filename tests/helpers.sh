@@ -59,6 +59,9 @@ sandbox_new() {
     export SB HOME="$SB/home" PATH
     export GIT_CONFIG_GLOBAL="$HOME/.gitconfig" GIT_CONFIG_NOSYSTEM=1
     export PIP_NO_INDEX=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+    # No system Python unless a test puts one here (rc_system_python looks in this folder).
+    export RC_SYSTEM_PYTHON_DIR="$SB/system-python"
+    unset RACECAR_PYTHON_SOURCE
     unset RACECAR_UPDATE_REEXEC RACECAR_SIM_IP RACECAR_SIM_RELAY RACECAR_CONFIG_LOADED VIRTUAL_ENV
     git config --global user.name test; git config --global user.email test@example.invalid
     git config --global init.defaultBranch main
@@ -142,6 +145,8 @@ make_stubs() {
     printf '%s\n' '#!/bin/sh' 'for a in "$@"; do p=$a; done' \
         'grep -qx "$p" "$SB/state/apt_missing" 2>/dev/null && exit 1' \
         'printf "install ok installed"' > "$SB/bin/dpkg-query"
+    printf '%s
+' '#!/bin/sh' 'echo "apt-get $*" >> "$SB/state/apt_calls"' 'exit 1' > "$SB/bin/apt-get"
     make_fake_uv "$SB/bin/uv"
     chmod +x "$SB/bin/"*
 }

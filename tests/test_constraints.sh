@@ -26,13 +26,24 @@ test_default_is_the_newest_tested_python_and_its_lock_is_used() {
 }
 
 test_marked_default_wins_over_the_newest_python() {
-    make_fresh_installer
-    sed -i '2a # racecar: default (new installs use this Python)' "$SDIR/constraints/py3.9.txt"
-    sed -i '/^# racecar: legacy/d' "$SDIR/constraints/py3.9.txt"
+    local d="$SB/scripts-marker"
+    mkdir -p "$d/constraints"
+    printf '# lock
+numpy==1.26.2
+' > "$d/constraints/py3.9.txt"
+    printf '# lock
+# racecar: default (new installs use this Python)
+numpy==2.0.0
+' > "$d/constraints/py3.10.txt"
+    printf '# lock
+numpy==2.1.0
+' > "$d/constraints/py3.11.txt"
     . "$SCRIPTS_SRC/installer_common.sh"
-    assert_eq "$(rc_default_python "$SDIR")" "3.9"
-    assert_eq "$(rc_resolve_python "$SDIR")" "3.9"
-    assert_eq "$(rc_resolve_python "$SDIR" 3.10)" "3.10"
+    assert_eq "$(rc_default_python "$d")" "3.10"
+    assert_eq "$(rc_resolve_python "$d")" "3.10"
+    assert_eq "$(rc_resolve_python "$d" 3.11)" "3.11"
+    sed -i '/racecar: default/d' "$d/constraints/py3.10.txt"     # no marker: the newest, as before
+    assert_eq "$(rc_default_python "$d")" "3.11"
 }
 
 test_untested_python_is_refused_before_any_change() {
