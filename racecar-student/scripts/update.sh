@@ -13,7 +13,7 @@
 #                   bash update.sh python [--python X.Y]  (racecar-venv on another Python; labs kept)
 # Options:          --os <windows|mac|linux>  --curriculum <oneshot|outreach|prereq|mites>
 #                   --python X.Y (with 'all' or 'python': move racecar-venv to that Python;
-#                                 default for 'python': the newest tested one)
+#                                 default for 'python': 3.12)
 #                   --no-self-update (do not refresh the installer scripts first)
 #
 # Every update except 'scripts' first refreshes the installer scripts (this file included) and
@@ -160,7 +160,7 @@ if [ -z "$ACTION" ]; then
     echo "  sim      update the simulator"
     echo "  scripts  update the installer scripts and the racecar tool"
     echo "  all      scripts + sim + library, the usual upgrade (never touches labs)"
-    echo "  python   move racecar-venv to the newest tested Python (labs are kept)"
+    echo "  python   move racecar-venv to the default Python, 3.12 (labs are kept)"
     select ACTION in labs library sim scripts all python
     do
         case $ACTION in

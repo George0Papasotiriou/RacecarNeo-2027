@@ -2,7 +2,7 @@ name: installer-ci
 
 # ShellCheck, the hermetic installer tests, the dependency lock files, the PowerShell bootstrap,
 # and a real non-interactive setup on Ubuntu 22.04, 24.04 and 26.04 and macOS 15 (Apple silicon and
-# Intel) with the default (newest tested) Python, run twice to prove the second run changes
+# Intel) with the default Python (3.12), run twice to prove the second run changes
 # nothing. Nothing here pushes or publishes.
 
 on:
@@ -94,7 +94,7 @@ jobs:
           if [ -n "$changed" ]; then echo "Changed by the second run:"; echo "$changed"; exit 1; fi
       - name: racecar-venv has the default Python and the course packages
         run: |
-          want=$(ls "$HOME/racecar-neo-installer/racecar-student/scripts/constraints" | sed 's/^py//; s/\.txt$//' | sort -t. -k2,2n | tail -n1)
+          want=$(bash -c '. "$1/installer_common.sh"; rc_default_python "$1"' _ "$HOME/racecar-neo-installer/racecar-student/scripts")   # the constraints file marked "racecar: default"
           "$HOME/racecar-neo-installer/racecar-venv/bin/python3" -c "import sys, numpy, cv2, pandas, matplotlib, scipy, tkinter, racecar_core, racecar_utils; from scipy.optimize import curve_fit; v='%d.%d' % sys.version_info[:2]; print(sys.version, numpy.__version__, cv2.__version__, scipy.__version__, tkinter.TkVersion); assert v == '$want', v"
       - name: racecar test (and racecar doctor) in a new shell
         run: |

@@ -41,7 +41,7 @@ bash racecar-neo-installer/racecar-student/scripts/setup.sh --yes --curriculum p
 Run these in the folder you want to install into (for example `~`). On Windows, you can also run them yourself in the Ubuntu (WSL) terminal instead of using `install.ps1`.
 
 - `--yes` asks no questions. `--os auto` is the default with `--yes`: the simulator for this computer (`windows` in WSL, `mac` on macOS, `linux` on Ubuntu); `--os windows|mac|linux` chooses it.
-- `--python X.Y` chooses the Python version for `racecar-venv` (default: the newest tested one; every version with a file in `constraints/` is supported, today 3.9 to 3.15).
+- `--python X.Y` chooses the Python version for `racecar-venv` (default: 3.12, the system Python of Ubuntu 24.04 LTS; every version with a file in `constraints/` is supported, today 3.9 to 3.15).
 - Without `--yes`, `setup.sh` asks for the operating system and curriculum in menus, as before.
 - It takes about 15 minutes (longer on a slow connection: the simulator alone is about 300 MB). On Linux you may be asked for your password once (system libraries). A setup log is saved in `racecar-student/scripts/.logs/`.
 
@@ -80,7 +80,7 @@ Run `update.sh` with no arguments for a menu, or name one part:
 - `library`: replaces the RACECAR library, rewrites `racecar_student.pth` in `racecar-venv` (so `import racecar_core` works) and reinstalls `requirements.txt`
 - `sim`: replaces the simulator (refuses while RacecarSim is running). Example: `update.sh sim --os windows`
 - `scripts`: updates the installer scripts (including the `racecar` tool) while keeping your configuration
-- `python`: moves `racecar-venv` to the newest tested Python, or to another one with `--python X.Y` (see below)
+- `python`: moves `racecar-venv` to the default Python (3.12), or to another one with `--python X.Y` (see below)
 
 ### Moving to a newer Python
 
@@ -115,7 +115,7 @@ Then, it will **clone the simulator, library, and labs** for your platform and c
 
 ### For maintainers: Python versions and package versions
 
-`racecar-student/scripts/requirements.txt` lists what students need (version ranges). `racecar-student/scripts/constraints/py3.X.txt` pins the exact, tested versions for each supported Python on every platform; `setup.sh` and `update.sh` install with them, and the newest file is the default Python. Regenerate them with `bash tools/compile_constraints.sh` (needs uv; raise `EXCLUDE_NEWER` in it to move to newer packages, then test). CI checks that the files are reproducible.
+`racecar-student/scripts/requirements.txt` lists what students need (version ranges). `racecar-student/scripts/constraints/py3.X.txt` pins the exact, tested versions for each supported Python on every platform; `setup.sh` and `update.sh` install with them, and the file marked `# racecar: default` (3.12, set by `DEFAULT` in `tools/compile_constraints.sh`) is the default Python. Regenerate them with `bash tools/compile_constraints.sh` (needs uv; raise `EXCLUDE_NEWER` in it to move to newer packages, then test). CI checks that the files are reproducible.
 
 Since the installation process slightly varies between operating systems and types of RACECAR curriculum, the installer strives to simplify the setup process (making it less painful to go through), and make the course more accessible to those with less technical experience.
 

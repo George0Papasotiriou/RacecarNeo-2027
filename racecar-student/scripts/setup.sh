@@ -7,7 +7,7 @@
 # Options:  --yes, -y          never ask: --os defaults to auto, --curriculum is required
 #           --os <auto|windows|mac|linux>   simulator platform; auto = this computer (WSL: windows)
 #           --curriculum <oneshot|outreach|prereq|mites>   which labs to install
-#           --python X.Y       Python version for racecar-venv (default: the newest tested one, see
+#           --python X.Y       Python version for racecar-venv (default: 3.12, see
 #                              constraints/; same as RACECAR_PYTHON=X.Y)
 #           --check            only check this computer (OS version, WSL, free disk space)
 #           --system-deps      only install the Ubuntu packages (as root, or with sudo), then stop
@@ -457,7 +457,7 @@ if [ -e "${NEO_DIR}/racecar-venv" ]; then
     rm -rf "${NEO_DIR}/racecar-venv"
 fi
 VENV_FRESH=fresh
-log "Finding or installing Python ${PYTHON_VERSION} (uv)..."
+log "Finding or installing Python ${PYTHON_VERSION} (system Python where the OS ships it, else uv)..."
 PYTHON_BIN=$(rc_provision_python "$PYTHON_VERSION" 2> >(tee -a "$LOG_FILE" >&2))
 if [ -z "$PYTHON_BIN" ]; then
     log ""
