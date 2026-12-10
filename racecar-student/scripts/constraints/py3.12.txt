@@ -1,5 +1,6 @@
 # Tested versions for racecar-venv on Python 3.12 (all platforms). Generated: do not edit.
 # Regenerate with: bash tools/compile_constraints.sh (EXCLUDE_NEWER=2026-11-27T00:00:00Z)
+# racecar: default (new installs use this Python)
 anyio==4.16.0
 appnope==1.0.0 ; sys_platform == 'darwin'
 argon2-cffi==25.1.0

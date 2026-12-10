@@ -3,8 +3,8 @@
 # racecar-venv gets, one file per supported Python. Each file is resolved by uv for every platform
 # at once (--universal: Linux and WSL on x86_64/aarch64, macOS on arm64/x86_64), from wheels only
 # (--no-build), with nothing published after EXCLUDE_NEWER, so running this again gives the same
-# files. A Python is only listed when its resolution has wheels on all four platforms; setup.sh
-# uses the newest listed Python as its default.
+# files. A Python is only listed when its resolution has wheels on all four platforms. DEFAULT is the
+# Python new installs get (marked "# racecar: default" in its file); without it, the newest listed.
 #
 #   bash tools/compile_constraints.sh           regenerate the files
 #   bash tools/compile_constraints.sh --check   exit 1 if a file is out of date (CI)
@@ -15,6 +15,7 @@ set -eu
 
 PYTHONS="3.9 3.10 3.11 3.12 3.13 3.14 3.15"
 LEGACY="3.9"   # existing installs keep their packages: update.sh only adds missing ones
+DEFAULT="3.12" # new installs: the system Python of Ubuntu 24.04 LTS
 EXCLUDE_NEWER="2026-11-27T00:00:00Z"
 PLATFORMS="x86_64-manylinux_2_28 aarch64-manylinux_2_28 aarch64-apple-darwin x86_64-apple-darwin"
 
@@ -48,6 +49,7 @@ for v in $PYTHONS; do
         case " $LEGACY " in
             *" $v "*) echo "# racecar: legacy (an existing racecar-venv on this Python keeps its packages)" ;;
         esac
+        [ "$v" = "$DEFAULT" ] && echo "# racecar: default (new installs use this Python)"
         compile "$v" --universal --no-header
     } > "$OUT/py$v.txt.new"
     mv "$OUT/py$v.txt.new" "$OUT/py$v.txt"

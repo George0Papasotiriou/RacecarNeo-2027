@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # RC27-74: dependencies are installed with the tested versions in constraints/py3.X.txt
-# (tools/compile_constraints.sh: uv pip compile --universal --no-build). The newest Python with
-# a lock file is the default; a legacy (3.9) racecar-venv keeps its packages.
+# (tools/compile_constraints.sh: uv pip compile --universal --no-build). The Python whose lock file
+# is marked "# racecar: default" is the default (3.12), else the newest one; a legacy (3.9)
+# racecar-venv keeps its packages.
 # In the sandbox the tested Pythons are 3.9 (legacy) and 3.10 (helpers.sh: test_constraints).
 
 _native_linux() { fake_proc "Linux version 6.8.0-49-generic" "6.8.0-49-generic"; }
@@ -22,6 +23,16 @@ test_default_is_the_newest_tested_python_and_its_lock_is_used() {
     assert_contains "$SB/out" "All [0-9]+ checks passed"
     "$NEO/racecar-venv/bin/python3" -c 'import sys; assert sys.version_info[:2] == (3, 10)' || fail "default is not 3.10"
     assert_contains "$SB/state/uv_calls" "pip install --python .* -r $SDIR/requirements.txt -c $SDIR/constraints/py3.10.txt"
+}
+
+test_marked_default_wins_over_the_newest_python() {
+    make_fresh_installer
+    sed -i '2a # racecar: default (new installs use this Python)' "$SDIR/constraints/py3.9.txt"
+    sed -i '/^# racecar: legacy/d' "$SDIR/constraints/py3.9.txt"
+    . "$SCRIPTS_SRC/installer_common.sh"
+    assert_eq "$(rc_default_python "$SDIR")" "3.9"
+    assert_eq "$(rc_resolve_python "$SDIR")" "3.9"
+    assert_eq "$(rc_resolve_python "$SDIR" 3.10)" "3.10"
 }
 
 test_untested_python_is_refused_before_any_change() {
@@ -73,9 +84,10 @@ test_repository_lock_files_cover_every_requirement() {
         assert_not_contains "$f" "file://|/home/|/mnt/|[A-Z]:\\\\"
     done
     . "$SCRIPTS_SRC/installer_common.sh"
-    newest=$(rc_supported_pythons "$SCRIPTS_SRC" | tail -n1)
-    assert_eq "$(rc_resolve_python "$SCRIPTS_SRC")" "$newest"
-    if rc_python_is_legacy "$SCRIPTS_SRC" "$newest"; then fail "the default Python must not be legacy"; fi
+    # The shipped default is Python 3.12, the system Python of Ubuntu 24.04 LTS (marked in its file).
+    assert_eq "$(rc_resolve_python "$SCRIPTS_SRC")" "3.12"
+    assert_eq "$(grep -l '^# racecar: default' "$SCRIPTS_SRC"/constraints/py3.*.txt | wc -l | tr -d ' ')" "1"
+    if rc_python_is_legacy "$SCRIPTS_SRC" 3.12; then fail "the default Python must not be legacy"; fi
     rc_python_is_legacy "$SCRIPTS_SRC" 3.9 || fail "3.9 must be legacy (existing installs keep their packages)"
 }
 

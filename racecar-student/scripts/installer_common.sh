@@ -569,26 +569,41 @@ rc_python_is_legacy() {
     grep -q '^# racecar: legacy' "$1/constraints/py$2.txt" 2>/dev/null
 }
 
+# rc_default_python <script_dir>: print the Python new installs get: the one whose lock file is
+# marked "# racecar: default" (3.12, the system Python of Ubuntu 24.04), else the newest supported.
+rc_default_python() {
+    local f v
+    for f in "$1"/constraints/py3.*.txt; do
+        [ -f "$f" ] || continue
+        if grep -q '^# racecar: default' "$f" 2>/dev/null; then
+            v=${f##*/py}
+            printf '%s\n' "${v%.txt}"
+            return 0
+        fi
+    done
+    rc_supported_pythons "$1" | tail -n1
+}
+
 # rc_resolve_python <script_dir> [X.Y]: print the Python version for a new racecar-venv: the
-# argument, else RACECAR_PYTHON, else the newest supported one. Fails, with a message on stderr,
-# for a malformed or untested version.
+# argument, else RACECAR_PYTHON, else the default one (rc_default_python). Fails, with a message on
+# stderr, for a malformed or untested version.
 rc_resolve_python() {
-    local sd="$1" want="${2:-${RACECAR_PYTHON:-}}" list newest
+    local sd="$1" want="${2:-${RACECAR_PYTHON:-}}" list def
     list=$(rc_supported_pythons "$sd")
-    newest=$(printf '%s\n' "$list" | tail -n1)
+    def=$(rc_default_python "$sd")
     if [ -z "$want" ] || [ "$want" = default ]; then
-        want="$newest"
+        want="$def"
     fi
     if [ -z "$want" ]; then
         echo "No constraints/py3.X.txt in ${sd}: download the installer again." >&2
         return 1
     fi
     if ! rc_is_python_version "$want"; then
-        echo "'${want}' is not a Python version: use 3.<minor>, for example ${newest}." >&2
+        echo "'${want}' is not a Python version: use 3.<minor>, for example ${def}." >&2
         return 1
     fi
     if ! printf '%s\n' "$list" | grep -qx "$want"; then
-        echo "Python ${want} is not tested with RACECAR Neo. Choose one of: $(printf '%s ' $list)(default ${newest})." >&2
+        echo "Python ${want} is not tested with RACECAR Neo. Choose one of: $(printf '%s ' $list)(default ${def})." >&2
         return 1
     fi
     printf '%s\n' "$want"
