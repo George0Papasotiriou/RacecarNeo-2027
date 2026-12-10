@@ -90,7 +90,10 @@ _racecar_relay_start() {
   python3 "$dir/relay_wsl.py" "$(wslpath -w "$dir/relay_win.ps1")" >"$log" 2>&1 &
   RACECAR_RELAY_PID=$!
   disown "$RACECAR_RELAY_PID" 2>/dev/null
-  for _ in $(seq 1 40); do
+  # The first start after Windows boots (or under antivirus scanning) can take well over 10 s;
+  # giving up early silently drops to the direct connection that freezes camera labs.
+  local wait_s="${RACECAR_RELAY_START_SECONDS:-30}" i
+  for i in $(seq 1 $(( wait_s * 4 ))); do
     if grep -q "relay ready" "$log"; then
       rm -f "$log"
       return 0
@@ -99,7 +102,11 @@ _racecar_relay_start() {
     sleep 0.25
   done
   echo "Warning: could not start the simulator relay:"
-  sed 's/^/  /' "$log"
+  if [ -s "$log" ]; then
+    sed 's/^/  /' "$log"
+  else
+    echo "  it did not report ready within ${wait_s} s."
+  fi
   rm -f "$log"
   _racecar_relay_stop
   return 1

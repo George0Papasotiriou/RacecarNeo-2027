@@ -40,3 +40,21 @@ test_setup_error_keeps_windows_path_backslashes() {
     grep -qF 'C:\Users\nina\racecar' "$SB/out" || fail "Windows path mangled in the error message"
     assert_no_file "$NEO/RacecarNeo-Simulator"
 }
+
+# A relay that is slow to start must not be dropped silently: the warning says why
+# (seen once on a loaded machine: the old 10 s wait expired with an empty reason).
+test_relay_start_timeout_says_why() {
+    mkdir -p "$SB/rt/scripts/sim_relay"
+    printf 'import time\ntime.sleep(30)\n' > "$SB/rt/scripts/sim_relay/relay_wsl.py"
+    : > "$SB/rt/scripts/sim_relay/relay_win.ps1"
+    printf '#!/bin/sh\necho "$2"\n' > "$SB/bin/wslpath"; chmod +x "$SB/bin/wslpath"
+    out=$(RACECAR_ABSOLUTE_PATH="$SB/rt" RACECAR_RELAY_START_SECONDS=1 \
+          bash -c '. "$1/racecar_tool.sh"; _racecar_relay_start; echo "rc=$?"' _ "$SCRIPTS_SRC" 2>&1)
+    printf '%s\n' "$out" > "$SB/out"
+    assert_contains "$SB/out" "did not report ready within 1 s"
+    assert_contains "$SB/out" "^rc=1$"
+}
+
+test_relay_start_default_wait_is_30_seconds() {
+    grep -q 'RACECAR_RELAY_START_SECONDS:-30' "$SCRIPTS_SRC/racecar_tool.sh" || fail "default relay wait is not 30 s"
+}
