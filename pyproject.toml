@@ -30,6 +30,7 @@ py-modules = [
     "drive",
     "led",
     "lidar",
+    "nav",
     "physics",
     "racecar_core",
     "racecar_utils",
@@ -42,7 +43,7 @@ py-modules = [
 # numpy, OpenCV or Python release shows up in CI before students hit it.
 [tool.pytest.ini_options]
 filterwarnings = [
-    "error::DeprecationWarning:(racecar_core|racecar_utils|camera|controller|display|drive|led|lidar|physics|slam|telemetry|vision)(_sim|_real)?$",
-    "error::PendingDeprecationWarning:(racecar_core|racecar_utils|camera|controller|display|drive|led|lidar|physics|slam|telemetry|vision)(_sim|_real)?$",
-    "error::FutureWarning:(racecar_core|racecar_utils|camera|controller|display|drive|led|lidar|physics|slam|telemetry|vision)(_sim|_real)?$",
+    "error::DeprecationWarning:(racecar_core|racecar_utils|camera|controller|display|drive|led|lidar|nav|physics|slam|telemetry|vision)(_sim|_real)?$",
+    "error::PendingDeprecationWarning:(racecar_core|racecar_utils|camera|controller|display|drive|led|lidar|nav|physics|slam|telemetry|vision)(_sim|_real)?$",
+    "error::FutureWarning:(racecar_core|racecar_utils|camera|controller|display|drive|led|lidar|nav|physics|slam|telemetry|vision)(_sim|_real)?$",
 ]
