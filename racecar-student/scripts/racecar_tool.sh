@@ -92,8 +92,8 @@ _racecar_relay_start() {
   disown "$RACECAR_RELAY_PID" 2>/dev/null
   # The first start after Windows boots (or under antivirus scanning) can take well over 10 s;
   # giving up early silently drops to the direct connection that freezes camera labs.
-  local wait_s="${RACECAR_RELAY_START_SECONDS:-30}" i
-  for i in $(seq 1 $(( wait_s * 4 ))); do
+  local wait_s="${RACECAR_RELAY_START_SECONDS:-30}"
+  for _ in $(seq 1 $(( wait_s * 4 ))); do
     if grep -q "relay ready" "$log"; then
       rm -f "$log"
       return 0
